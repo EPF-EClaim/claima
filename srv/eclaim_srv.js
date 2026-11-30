@@ -92,7 +92,7 @@ module.exports = (srv) => {
             const oRoles = {
                 isClaimant: req.user.is('Claimant'),
                 isApprover: req.user.is('Approver'),
-                isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin) || true,
+                isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin),
                 isAdminSystem: req.user.is(Constant.Admin.Admin_System),
                 isAdminCC: req.user.is(Constant.Admin.Admin_CC),
                 isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin)
@@ -247,7 +247,7 @@ module.exports = (srv) => {
 
         const bHasAccess =
             req.user.is(Constant.Admin.DTD_Admin) ||
-            req.user.is(Constant.Admin.Admin_System) || true;
+            req.user.is(Constant.Admin.Admin_System);
 
         return {
             operationHidden: !bHasAccess,
@@ -2565,7 +2565,7 @@ module.exports = (srv) => {
     /**
      * Cost center filter column for each report entity.
      * Key   = entity name (without the service prefix).
-     * Value = column used to limit rows to the user's department cost centers.
+     * Value = column used to limit rows to the user's cost center group.
      *
      * To protect a new report, add one line here. The handler below registers itself from these keys.
      */
@@ -2578,14 +2578,57 @@ module.exports = (srv) => {
     };
 
     /**
-     * Restricts report data for Admin_CC users to their own department's cost centers.
+     * Returns all cost centers in the same group as the given cost center.
+     *
+     * Flow: CC -> ZCOST_CENTER.PARENT_COST_CENTER_ID -> parent + all children of that parent.
+     * - CC has a parent       -> parent + all children of that parent.
+     * - CC has no parent      -> CC is treated as the parent: CC + all its children.
+     * - CC not in ZCOST_CENTER -> only the CC itself (safe fallback).
+     *
+     * @param {Object} tx - CAP transaction
+     * @param {string} sCostCenter - Employee cost center (ZEMP_MASTER.CC)
+     * @returns {Promise<string[]>} Distinct cost center IDs
+     */
+    async function getCostCenterGroup(tx, sCostCenter) {
+        const oCostCenter = await tx.run(
+            SELECT.one.from('ZCOST_CENTER')
+                .columns('COST_CENTER_ID', 'PARENT_COST_CENTER_ID')
+                .where({ COST_CENTER_ID: sCostCenter })
+        );
+        if (!oCostCenter) return [sCostCenter];
+
+        const sParent = oCostCenter.PARENT_COST_CENTER_ID || oCostCenter.COST_CENTER_ID;
+
+        const aRows = await tx.run(
+            SELECT.distinct.from('ZCOST_CENTER')
+                .columns('COST_CENTER_ID')
+                .where`COST_CENTER_ID = ${sParent} or PARENT_COST_CENTER_ID = ${sParent}`
+        );
+
+        return [...new Set([sCostCenter, ...aRows.map((r) => r.COST_CENTER_ID).filter(Boolean)])];
+    }
+
+    /**
+     * Resolves the logged-in user's cost center group.
+     *
+     * @param {Object} tx - CAP transaction
+     * @param {import('@sap/cds').Request} req - Incoming request
+     * @returns {Promise<string[]|null>} Cost center IDs, or null if the employee has no CC
+     */
+    async function getUserCostCenterGroup(tx, req) {
+        const oEmp = await getLoggedInEmployee(tx, req, srv.entities);
+        if (!oEmp?.CC) return null;
+        return getCostCenterGroup(tx, oEmp.CC);
+    }
+
+    /**
+     * Restricts report data for Admin_CC users to their cost center group.
      * Other roles are not affected.
      *
      * Outcomes:
-     * - Cost centers found         -> only rows with those cost centers are returned.
-     * - No cost centers found      -> no rows are returned (Fiori shows "No data").
+     * - Group found                -> only rows with those cost centers are returned.
      * - Employee record not found  -> 401/404 from getLoggedInEmployee.
-     * - Employee has no DEP        -> 404 "Employee record not found".
+     * - Employee has no CC         -> 404 "Employee record not found".
      * - Entity not configured      -> 500 "Report access is not configured".
      * - Unexpected/DB error        -> CAP's standard 500 (details hidden in production).
      * - IFAMS sync fails           -> 500 "Failed to retrieve budget data from IFAMS".
@@ -2595,7 +2638,7 @@ module.exports = (srv) => {
     srv.before('READ', Object.keys(mCostCenterFilterField), async (req) => {
         const sEntityName = req.target.name.split('.').pop();
 
-        // 1. Sync IFAMS → ZBUDGET for the Budget Consumption Report (all users)
+        // Sync IFAMS -> ZBUDGET for the Budget Consumption Report (all users)
         if (sEntityName === 'ZEMP_CC_BUDGET_REPORT') {
             try {
                 const sYear = String(new Date().getFullYear());
@@ -2604,70 +2647,31 @@ module.exports = (srv) => {
                 return req.reject(500, `Failed to retrieve budget data from IFAMS: ${oError.message}`);
             }
         }
+
         // Only Admin_CC users are filtered
         if (!req.user.is(Constant.Admin.Admin_CC)) return;
 
         const sFilterField = mCostCenterFilterField[sEntityName];
         if (!sFilterField) return req.reject(500, 'Report access is not configured');
 
-        const tx = cds.tx(req);
+        const aCostCenters = await getUserCostCenterGroup(cds.tx(req), req);
+        if (!aCostCenters) return req.reject(404, 'Employee record not found');
 
-        const oEmp = await getLoggedInEmployee(tx, req, srv.entities);
-        if (!oEmp?.DEP) return req.reject(404, 'Employee record not found');
-
-        const aCostCenters = await getDepartmentCostCenters(tx, oEmp.DEP);
-
-        if (aCostCenters.length) {
-            req.query.where({ [sFilterField]: { in: aCostCenters } });
-        } else {
-            req.query.where(`${sFilterField} is null and ${sFilterField} is not null`);
-        }
+        req.query.where({ [sFilterField]: { in: aCostCenters } });
     });
 
     /**
-     * Returns the distinct, non-empty cost centers for a department.
+     * Restricts the cost center value help for Admin_CC users to their cost center group.
      *
-     * @param {Object} tx - CAP transaction
-     * @param {string} sDep - Department ID
-     * @returns {Promise<string[]>} Cost centers; empty array if none are found
+     * @param {import('@sap/cds').Request} req - Incoming READ request
      */
-    async function getDepartmentCostCenters(tx, sDep) {
-        const aRows = await tx.run(
-            SELECT.distinct('CC').from('ZEMP_MASTER').where({ DEP: sDep })
-        );
-        // Remove null, undefined and '' values
-        return aRows.map(r => r.CC).filter(Boolean);
-    }
-
     srv.before('READ', 'ZCOST_CENTER_VH', async (req) => {
+        if (!req.user.is(Constant.Admin.Admin_CC)) return;
 
-        if (req.user.is(Constant.Admin.Admin_CC)) {
-            const tx = cds.tx(req);
-            const oEmp = await getLoggedInEmployee(tx, req, srv.entities);
+        const aCostCenters = await getUserCostCenterGroup(cds.tx(req), req);
+        if (!aCostCenters) return req.reject(404, 'Employee record not found');
 
-            if (!oEmp || !oEmp.DEP) {
-                req.query.where('1 = 0');
-                return req.reject(404, "Employee record not found");
-            }
-
-            const aDeptRecords = await tx.run(
-                SELECT.distinct('CC')
-                    .from('ZEMP_MASTER')
-                    .where({ DEP: oEmp.DEP })
-            );
-
-            const aCostCenters = aDeptRecords
-                .map(record => record.CC)
-                .filter(cc => cc !== null && cc !== undefined && cc !== '');
-
-            if (aCostCenters.length > 0) {
-
-                req.query.where({ COST_CENTER_ID: { 'in': aCostCenters } });
-
-            } else {
-                req.query.where('1 = 0');
-            }
-        }
+        req.query.where({ COST_CENTER_ID: { in: aCostCenters } });
     });
 
     srv.on("getJenazahEligibleAmount", async (req) => {
