@@ -316,11 +316,35 @@ async function releaseClaimBudget(oTx, aBudgetContext, sId, sEarmarkedFundsDocId
         const aItems =
             aBudgetContext
                 .filter(oBudgetContext => oBudgetContext.EARMARKED_FUNDS_DOC_ITEM_ID)
-                .map(oBudgetContext => ({
-                    EarmarkedFundsDocumentItem: String(oBudgetContext.EARMARKED_FUNDS_DOC_ITEM_ID).trim(),
-                    FundsCenter: String(oBudgetContext.FUND_CENTER).trim(),
-                    CommitmentItem: String(oBudgetContext.COMMITMENT_ITEM).trim()
-                }));
+                .map(oBudgetContext => {
+                    const sProjectCode = oBudgetContext.INTERNAL_ORDER
+                        ? String(oBudgetContext.INTERNAL_ORDER).trim()
+                        : '';
+
+                    const oItem = {
+                        EarmarkedFundsDocumentItem: String(oBudgetContext.EARMARKED_FUNDS_DOC_ITEM_ID).trim(),
+                        CommitmentItem: String(oBudgetContext.COMMITMENT_ITEM).trim()
+                    };
+
+                    // Non-project will take FundsCenter 
+                    if (!sProjectCode || sProjectCode.toUpperCase() === Constant.Wildcard.NA) {
+                        oItem.FundsCenter = String(oBudgetContext.FUND_CENTER).trim();
+                        return oItem;
+                    }
+
+                    // Project take InternalOrder or WBSElementExternalID
+                    const sProjectField = {
+                        [Constant.ProjectCodeIndicator.IO]: 'InternalOrder',
+                        [Constant.ProjectCodeIndicator.WBS]: 'WBSElementExternalID'
+                    }[oBudgetContext.IO_WBS_IND];
+
+                    if (!sProjectField) {
+                        throw new Error(`Invalid IO/WBS indicator '${oBudgetContext.IO_WBS_IND}' for project code ${sProjectCode}`);
+                    }
+
+                    oItem[sProjectField] = sProjectCode;
+                    return oItem;
+                });
 
         const oReleaseResult = await processEarmarkedFunds(aItems, sEarmarkedFundsDocId, sAction);
 
@@ -431,8 +455,8 @@ async function lockClaimBudget(oTx, aBudgetContext, sId, aCheckResults = []) {
             CommitmentItem: String(oBudgetContext.COMMITMENT_ITEM).trim(),
             DocumentItemText: String(oBudgetContext.MATERIAL_GROUP).trim(),
             ...(bHasProject? {
-                    [sProjectField]: sProjectCode
-                }
+                [sProjectField]: sProjectCode
+            }
                 : {
                     FundsCenter: String(
                         oResolvedFC[iIndex] || oBudgetContext.FUND_CENTER
