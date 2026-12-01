@@ -5,7 +5,7 @@ const { parseODataDate, getSFConnection } = require('./pre-checking-budget');
 let _ifamsConnection;
 async function getIFAMSConnection() {
     if (!_ifamsConnection) {
-        _ifamsConnection = await cds.connect.to('IFAMS_S4_QAS');
+        _ifamsConnection = await cds.connect.to('IFAMS_S4');
     }
     return _ifamsConnection;
 }
