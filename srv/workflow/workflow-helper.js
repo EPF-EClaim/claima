@@ -334,8 +334,8 @@ async function releaseClaimBudget(oTx, aBudgetContext, sId, sEarmarkedFundsDocId
 
                     // Project take InternalOrder or WBSElementExternalID
                     const sProjectField = {
-                        [Constant.ProjectCodeIndicator.IO]: 'InternalOrder',
-                        [Constant.ProjectCodeIndicator.WBS]: 'WBSElementExternalID'
+                        [Constant.ProjectCodeIndicator.IO]: Constant.EarmarkedFundsProjectField.IO,
+                        [Constant.ProjectCodeIndicator.WBS]: Constant.EarmarkedFundsProjectField.WBS
                     }[oBudgetContext.IO_WBS_IND];
 
                     if (!sProjectField) {
@@ -430,7 +430,7 @@ async function lockClaimBudget(oTx, aBudgetContext, sId, aCheckResults = []) {
         const sProjectCode = String(aBudgetContext[0]?.INTERNAL_ORDER ?? '').trim();
         const sIoWbsInd = aBudgetContext[0]?.IO_WBS_IND;
 
-        const bHasProject = !!sProjectCode && sProjectCode !== Constant.Wildcard.NA;
+        const bHasProject = !!sProjectCode && sProjectCode.toUpperCase() !== Constant.Wildcard.NA;
 
         // Validate IO/WBS indicator when project code is provided
         if ( bHasProject && ![Constant.ProjectCodeIndicator.IO, Constant.ProjectCodeIndicator.WBS].includes(sIoWbsInd)) {
@@ -441,8 +441,10 @@ async function lockClaimBudget(oTx, aBudgetContext, sId, aCheckResults = []) {
             }];
         }
 
-        const sProjectField = {[Constant.ProjectCodeIndicator.IO]: 'InternalOrder',
-            [Constant.ProjectCodeIndicator.WBS]: 'WBSElementExternalID'}[sIoWbsInd];
+        const sProjectField = {
+            [Constant.ProjectCodeIndicator.IO]: Constant.EarmarkedFundsProjectField.IO,
+            [Constant.ProjectCodeIndicator.WBS]: Constant.EarmarkedFundsProjectField.WBS
+        }[sIoWbsInd];
 
         // Determine document type based on whether project code is used
         const sDocumentType = bHasProject
