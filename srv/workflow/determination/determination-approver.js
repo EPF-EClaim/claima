@@ -26,8 +26,8 @@ async function runApproverDetermination(oTx, sId, oWorkflowStepContext, oDescrip
     let iApproverRank = 0;          // Variable to store approver rank to retrieve
     let oApproverDetails = null;    // Variable to store approver details 
     let aApproversDetails = [];      // Variable to store multiple approvers
-    let oBudgetDetails = null;      // Variable to store budget approver details (If applicable)
-    let oProjectDetails = null;     // Variable to store project owner details
+    let oBudgetOwnerDetails = null;      // Variable to store budget approver details (If applicable)
+    let oProjectOwnerDetails = null;     // Variable to store project owner details
     let aConstantValues = [];       // Variable to store EEID retrieved from ZCONSTANTS table
     let oPopulatedEmployee = null;  // Variable to store populated Employee
     let aWorkflowApprStep = [];
@@ -45,7 +45,7 @@ async function runApproverDetermination(oTx, sId, oWorkflowStepContext, oDescrip
     const sFinalCC = oHeader[Constant.EntitiesFields.ALTERNATE_COST_CENTER] ?? oHeader[Constant.EntitiesFields.COST_CENTER] ?? null;
     const sClaimTypeId = oHeader[Constant.EntitiesFields.CLAIM_TYPE_ID];
     const sProjectCode = oHeader[Constant.EntitiesFields.PROJECT_CODE]
-    const oClaimantDetails = await retrieveEmployeeDetails(oHeader[Constant.EntitiesFields.EMP_ID], );
+    const oClaimantDetails = await retrieveEmployeeDetails(oHeader[Constant.EntitiesFields.EMP_ID]);
     //console.log(oClaimantDetails);
     
     const sLevels = Number(oWorkflowStepContext.WORKFLOW_APPROVAL_LEVELS) || 0;

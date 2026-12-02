@@ -368,7 +368,7 @@
                             />
                             <ViewSettingsItem
                                 text="{i18n>claim_period_unit}"
-                                key="PERIOD UNIT"
+                                key="PERIOD_UNIT"
                             />
                             <ViewSettingsItem
                                 text="{i18n>req_i_start_date}"
@@ -485,7 +485,7 @@
                             </ViewSettingsCustomItem>
                             <ViewSettingsCustomItem
                                 text="{i18n>claim_period_unit}"
-                                key="PERIOD UNIT"
+                                key="PERIOD_UNIT"
                             >
                                 <customControl>
                                     <Input

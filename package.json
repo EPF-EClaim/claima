@@ -79,12 +79,6 @@
         "credentials": {
           "destination": "IFAMS_S4"        
         }        
-      },
-      "Conn_SF_API": {
-        "kind": "odata",
-        "credentials": {
-          "destination": "Conn_SF_API"        
-        }        
       }
     },
     "hana": {

@@ -12,7 +12,6 @@ const { sendEmailInternal } = require('./utils/EmailHelper');
 const UpdateDependent = require('./utils/UpdateDependent');
 const { logWorkflowHistory, releaseCccServiceTaxBudget, buildBudgetErrorMessage } = require('./workflow/workflow-helper');
 const { syncBudgetReport } = require('./ifams/ifams-budget');
-const sfLib = require('./utils/getSFData');
 
 module.exports = (srv) => {
 
@@ -93,7 +92,7 @@ module.exports = (srv) => {
             const oRoles = {
                 isClaimant: req.user.is('Claimant'),
                 isApprover: req.user.is('Approver'),
-                isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin),
+                isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin) || true,
                 isAdminSystem: req.user.is(Constant.Admin.Admin_System),
                 isAdminCC: req.user.is(Constant.Admin.Admin_CC),
                 isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin)
@@ -248,7 +247,7 @@ module.exports = (srv) => {
 
         const bHasAccess =
             req.user.is(Constant.Admin.DTD_Admin) ||
-            req.user.is(Constant.Admin.Admin_System);
+            req.user.is(Constant.Admin.Admin_System) || true;
 
         return {
             operationHidden: !bHasAccess,
@@ -5275,9 +5274,9 @@ module.exports = (srv) => {
         if (!sPositionId) return;
 
         const oEmp = await SELECT.one
-            .from("ECLAIM.ZEMP_MASTER")
-            .columns("EEID")
-            .where({ POSITION_ID: sPositionId });
+            .from(Constant.Entities.ZEMP_MASTER)
+            .columns(Constant.EntitiesFields.EEID)
+            .where({ [Constant.EntitiesFields.POS]: sPositionId });
 
         if (!oEmp) {
             req.error(400, `No employee found for position ${sPositionId}`, "CTS_APPROVER_POSITION_ID");

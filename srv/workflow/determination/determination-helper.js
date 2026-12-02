@@ -86,14 +86,16 @@ async function retrieveApprover(sEEID, iApproverRank, idepth = 0) {
     return await retrieveApprover(oDirectSuperior[Constant.EntitiesFields.EEID], iApproverRank, idepth + 1);
 }
 /**
- * Retrieve the budget owner of a cost center from SuccessFactors.
- * Mirrors the old ZBUDGET behaviour:
- *  - returns null if the cost center is not found
- *  - returns empty values if the budget owner is not maintained or the position is vacant
- *  - SF call errors are thrown to the caller (same as DB errors in the old method)
+ * Retrieve the budget owner approver for a cost center.
+ * A claim type specific (CTS) approver maintained on ZCLAIM_TYPE takes precedence;
+ * otherwise the cost center owner is read from SuccessFactors as of today (UTC date).
+ *  - returns null if the cost center is empty or not found in SF
+ *  - returns null if the owner position is not maintained or vacant
+ *  - SF call errors are thrown to the caller
  * @param {string} sCostCenter  Cost center external code
- * @param {string} [sAsOfDate]  YYYY-MM-DD. Defaults to today in Malaysia time (MYT)
- * @returns {Promise<{BUDGET_OWNER_EMAIL: string, BUDGET_OWNER_ID: string} | null>}
+ * @param {string} [sClaimTypeId]  Claim type ID used to look up the CTS approver
+ * @returns {Promise<{EEID: string, NAME: string, EMAIL: string} | null>}
+ *          CTS approver or SF cost center owner
  */
 async function retrieveBudgetOwnerDetails(sCostCenter, sClaimTypeId) {
     const sCC = String(sCostCenter ?? "").trim();
@@ -181,7 +183,7 @@ async function retrieveProjectOwnerDetails(sProjectCode) {
                 [Constant.EntitiesFields.PROJECT_CODE_IO]: sProjectCodeSafe
             })
             .columns(
-                Constant.EntitiesFields.COST_CENTER,
+                Constant.EntitiesFields.COST_CENTER
             )
     )
     if(!oBudgetContext){

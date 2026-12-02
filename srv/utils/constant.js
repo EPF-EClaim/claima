@@ -351,7 +351,8 @@ const Constant = {
         "CTS_APPROVER_POSITION_ID": "CTS_APPROVER_POSITION_ID",
         "CTS_APPROVER_EEID": "CTS_APPROVER_EEID",
         "CTS_APPROVER_NAME": "CTS_APPROVER_NAME",
-        "CTS_APPROVER_EMAIL": "CTS_APPROVER_EMAIL"
+        "CTS_APPROVER_EMAIL": "CTS_APPROVER_EMAIL",
+        "POS": "POS"
     },
     Wildcard: {
         "All": "*",
