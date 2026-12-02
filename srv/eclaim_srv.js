@@ -5268,4 +5268,18 @@ module.exports = (srv) => {
             req.reject(400, `Fail updating records: ${oError.message}`);
         }
     });
+
+    srv.before(["CREATE", "UPDATE"], "ZCLAIM_TYPE", async (req) => {
+        const sPositionId = req.data.CTS_APPROVER_POSITION_ID;
+        if (!sPositionId) return;
+
+        const oEmp = await SELECT.one
+            .from(Constant.Entities.ZEMP_MASTER)
+            .columns(Constant.EntitiesFields.EEID)
+            .where({ [Constant.EntitiesFields.POS]: sPositionId });
+
+        if (!oEmp) {
+            req.error(400, `No employee found for position ${sPositionId}`, "CTS_APPROVER_POSITION_ID");
+        }
+    });
 }
