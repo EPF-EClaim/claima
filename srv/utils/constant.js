@@ -90,7 +90,7 @@ const Constant = {
         "ZAPPROVER_DETAILS_PREAPPROVAL": "ZAPPROVER_DETAILS_PREAPPROVAL",
         "ZLOG": "ZLOG",
         "ZMED_ENTITLEMENT_BAL": "ECLAIM_VIEW_SRV.ZMED_ENTITLEMENT_BAL",
-        "ZSTATE": "ZSTATE", 
+        "ZSTATE": "ZSTATE",
         "ZPROJECT_HDR": "ZPROJECT_HDR"
     },
     ClaimType: {
@@ -590,7 +590,7 @@ const Constant = {
         "CCC_APPROVER1": "CCC_APPROVER1",
         "CCC_APPROVER2": "CCC_APPROVER2"
     },
-    StatusCode: {       
+    StatusCode: {
         SUCCESS: "200",
         ERROR: "500",
         NOT_FOUND: '404'
@@ -663,7 +663,7 @@ const Constant = {
         MESSAGE_TYPE: "B"
     },
     RollUp_CostCenter: {
-        DEPARTMENT_COSTCENTER: "DEPARTMENT_CC", 
+        DEPARTMENT_COSTCENTER: "DEPARTMENT_CC",
         BRANCH_COSTCENTER: "BRANCH_CC"
     },
     RollUp_Level: {
@@ -720,6 +720,10 @@ const Constant = {
         NON_PROJECT: '11',
         PROJECT: 'Z2'
     },
+    EarmarkedFundsProjectField: {
+        IO: "InternalOrder",
+        WBS: "WBSElementExternalID"
+    }
 };
 
 module.exports = { Constant };

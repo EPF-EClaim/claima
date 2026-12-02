@@ -5,7 +5,7 @@ const { parseODataDate, getSFConnection } = require('./pre-checking-budget');
 let _ifamsConnection;
 async function getIFAMSConnection() {
     if (!_ifamsConnection) {
-        _ifamsConnection = await cds.connect.to('IFAMS_S4_QAS');
+        _ifamsConnection = await cds.connect.to('IFAMS_S4');
     }
     return _ifamsConnection;
 }
@@ -136,9 +136,11 @@ async function processEarmarkedFunds(aEarmarkedFundItems, sRecordID, sAction, sP
                     .replace('{ITEM_NO}', item.EarmarkedFundsDocumentItem);
 
                 oEarMarkedFundsPayload = {
-                    FundsCenter: item.FundsCenter,
+                    ...(item.FundsCenter && { FundsCenter: item.FundsCenter }),
                     CommitmentItem: item.CommitmentItem,
-                    EmrkdFndsItmIsCompleted: true
+                    EmrkdFndsItmIsCompleted: true,
+                    ...(item.WBSElementExternalID && { WBSElementExternalID: item.WBSElementExternalID }),
+                    ...(item.InternalOrder && { InternalOrder: item.InternalOrder })
                 }
 
                 oResponse = await executeIFAMSRequest(Constant.API_REQUEST_METHOD.PATCH, sPath, oEarMarkedFundsPayload);

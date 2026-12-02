@@ -73,11 +73,11 @@
       "app-front": true,
       "html5-repo": true,
       "destinations": true,
-      "IFAMS_S4_QAS": {
+      "IFAMS_S4": {
         "kind": "odata",
         "csrf": true,
         "credentials": {
-          "destination": "IFAMS_S4_QAS"        
+          "destination": "IFAMS_S4"        
         }        
       },
       "Conn_SF_API": {
