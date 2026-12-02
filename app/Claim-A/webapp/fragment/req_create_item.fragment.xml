@@ -179,21 +179,21 @@
 
                                 <!-- Insurance Medical Provider -->
                                 <form:FormElement
-                                    label="{i18n>req_insurance_medical_provider}"
+                                    label="{i18n>label_claimdetails_input_insurance_provider_id}"
                                     visible="false"
-                                    id="i_insurance_medical_provider">
+                                    id="i_insurance_provider">
 
                                     <form:fields>
 
                                         <Select
-                                            selectedKey="{request>/req_item/insurance_medical_provider_id}"
+                                            selectedKey="{request>/req_item/insurance_provider_id}"
                                             forceSelection="false"
                                             required="true"
                                             enabled="{= ${request>/view} !== 'view' }"
                                             items="{
-                                                path: 'employee>/ZINSURANCE_MEDICAL_PROVIDER',
+                                                path: 'employee>/ZINSURANCE_PROVIDER',
                                                 sorter: {
-                                                    path: 'INSURANCE_MEDICAL_PROVIDER_DESC',
+                                                    path: 'INSURANCE_PROVIDER_DESC',
                                                     descending: false
                                                 },
                                                 filters: [
@@ -207,8 +207,8 @@
 
                                             <items>
                                                 <core:Item
-                                                    key="{employee>INSURANCE_MEDICAL_PROVIDER_ID}"
-                                                    text="{employee>INSURANCE_MEDICAL_PROVIDER_DESC}" />
+                                                    key="{employee>INSURANCE_PROVIDER_ID}"
+                                                    text="{employee>INSURANCE_PROVIDER_DESC}" />
                                             </items>
 
                                         </Select>
@@ -217,15 +217,16 @@
 
                                 </form:FormElement>
 
+                                <!-- Insurance Medical Provider Name (Others) -->
                                 <form:FormElement
-                                    label="{i18n>req_insurance_medical_provider_name}"
-                                    id="i_insurance_medical_provider_name"
-                                    visible="{= ${request>/req_item/insurance_medical_provider_id} === ${constant>/InsuranceMedicalProvider/OTHERS}}">
+                                    label="{i18n>label_claimdetails_input_insurance_provider_name}"
+                                    id="i_insurance_provider_name"
+                                    visible="{= ${request>/req_item/insurance_provider_id} === ${constant>/InsuranceProvider/OTHERS}}">
 
                                     <form:fields>
 
                                         <Input
-                                            value="{request>/req_item/insurance_medical_provider_name}"
+                                            value="{request>/req_item/insurance_provider_name}"
                                             required="true"
                                             enabled="{= ${request>/view} !== 'view' }" />
 
