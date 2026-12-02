@@ -177,7 +177,7 @@
                                     </form:fields>
                                 </form:FormElement>
 
-                                <!-- Insurance Medical Provider -->
+                                <!-- Insurance Provider -->
                                 <form:FormElement
                                     label="{i18n>label_claimdetails_input_insurance_provider_id}"
                                     visible="false"
@@ -217,7 +217,7 @@
 
                                 </form:FormElement>
 
-                                <!-- Insurance Medical Provider Name (Others) -->
+                                <!-- Insurance Provider Name (Others) -->
                                 <form:FormElement
                                     label="{i18n>label_claimdetails_input_insurance_provider_name}"
                                     id="i_insurance_provider_name"
