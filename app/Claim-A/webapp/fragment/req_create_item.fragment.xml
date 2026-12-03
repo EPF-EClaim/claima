@@ -189,6 +189,7 @@
                                             selectedKey="{request>/req_item/insurance_provider_id}"
                                             forceSelection="false"
                                             required="true"
+                                            change=".onChange_InsuranceProvider"
                                             enabled="{= ${request>/view} !== 'view' }"
                                             items="{
                                                 path: 'employee>/ZINSURANCE_PROVIDER',

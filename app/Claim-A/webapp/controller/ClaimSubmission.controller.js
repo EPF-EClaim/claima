@@ -5915,6 +5915,22 @@ sap.ui.define([
 				currentUserId: this.getOwnerComponent().getModel("session").getProperty("/userId"),
 				approvalList:  this._oApprovalLog.getProperty("/approval"),
 			}));
+		},
+
+		/**
+		 * Clears Insurance Provider Name when the selected provider is not "Others",
+		 * so an old typed name is not saved with a different provider.
+		 * @public
+		 */
+		onSelect_ClaimDetails_InsuranceProvider: function () {
+			var oInputModel = this.getView().getModel("claimitem_input");
+			if (!oInputModel) return;
+
+			var sProviderId = oInputModel.getProperty("/claim_item/insurance_provider_id");
+
+			if (sProviderId !== this._oConstant.InsuranceProvider.OTHERS) {
+				oInputModel.setProperty("/claim_item/insurance_provider_name", null);
+			}
 		}
 	});
 });

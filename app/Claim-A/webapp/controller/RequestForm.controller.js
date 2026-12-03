@@ -3760,7 +3760,19 @@ sap.ui.define([
 				oAction.getBoundContext().getObject().value;
 
 			this._oReqModel.setProperty("/req_item/dependent_national_id",sNationalId);
-		}
+		},
 
+		/**
+         * Clears Insurance Provider Name when the selected provider is not "Others",
+         * so an old typed name is not saved with a different provider.
+         * @public
+         */
+		onChange_InsuranceProvider: function () {
+			var sProviderId = this._oReqModel.getProperty("/req_item/insurance_provider_id");
+
+			if (sProviderId !== this._oConstant.InsuranceProvider.OTHERS) {
+				this._oReqModel.setProperty("/req_item/insurance_provider_name", null);
+			}
+		}
 	});
 });
