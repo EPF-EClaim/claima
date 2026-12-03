@@ -499,14 +499,37 @@ sap.ui.define([
                         value: oData[sField]?.toString() || "",
                         width: "130%",
                         editable: !bComputed,
-                        showValueHelp: !!oValueList
+                        showValueHelp: !!oValueList,
+                        showSuggestion: !!oValueList,
+                        filterSuggests: false
                     });
                     oControl.data("computed", bComputed);
 
                     if (oValueList) {
-                        oControl.data("valueList", this._parseValueList(oValueList));
+                        const oVL = this._parseValueList(oValueList);
+                        oControl.data("valueList", oVL);
                         oControl.attachValueHelpRequest(this.onValueListRequest, this);
                         oControl.attachChange(this.onValueListChange, this);
+                        oControl.attachSuggest(this.onValueListSuggest, this);
+                        oControl.attachSuggestionItemSelected(this.onValueListSuggestionSelected, this);
+                        oControl.bindAggregation("suggestionItems", {
+                            path: oVL.collection,
+                            parameters: { $select: oVL.select.join(",") },
+                            filters: [
+                                new Filter(oVL.keyProp, FilterOperator.NE, null),
+                                new Filter(oVL.keyProp, FilterOperator.NE, "")
+                            ],
+                            sorter: new Sorter(oVL.keyProp),
+                            length: 20,
+                            // Loaded on the first keystroke instead of when the dialog opens
+                            suspended: true,
+                            template: new ListItem({
+                                key: `{${oVL.keyProp}}`,
+                                text: `{${oVL.keyProp}}`,
+                                additionalText: oVL.outs.map((o) => `{${o.remote}}`).join(" · ")
+                            }),
+                            templateShareable: false
+                        });
                     }
                 }
 
@@ -724,7 +747,18 @@ sap.ui.define([
          */
         _onValueListSearch: function (oEvent, oVL) {
             const sValue = (oEvent.getParameter("value") || "").trim();
-            const aFilters = sValue ? [new Filter({
+            oEvent.getSource().getBinding("items").filter(this._getValueListSearchFilters(oVL, sValue));
+        },
+
+        /**
+         * Builds a case-insensitive "contains" filter across all value list properties.
+         * @param {object} oVL Parsed value list from {@link #_parseValueList}
+         * @param {string} sValue Search text
+         * @returns {sap.ui.model.Filter[]} One OR-filter, or an empty array if there is no search text
+         * @private
+         */
+        _getValueListSearchFilters: function (oVL, sValue) {
+            return sValue ? [new Filter({
                 filters: oVL.select.map((sPath) => new Filter({
                     path: sPath,
                     operator: FilterOperator.Contains,
@@ -733,7 +767,37 @@ sap.ui.define([
                 })),
                 and: false
             })] : [];
-            oEvent.getSource().getBinding("items").filter(aFilters);
+        },
+
+        /**
+         * Refreshes the input's suggestion list with value list entries matching the typed text.
+         * @param {sap.ui.base.Event} oEvent Suggest event of the input
+         */
+        onValueListSuggest: function (oEvent) {
+            const oInput = oEvent.getSource();
+            const sValue = (oEvent.getParameter("suggestValue") || "").trim();
+            const oBinding = oInput.getBinding("suggestionItems");
+
+            oBinding.filter(this._getValueListSearchFilters(oInput.data("valueList"), sValue));
+            if (oBinding.isSuspended()) {
+                oBinding.resume();
+            }
+        },
+
+        /**
+         * Sets the key of the chosen suggestion and fills the mapped Out fields.
+         * @param {sap.ui.base.Event} oEvent Suggestion item selected event of the input
+         */
+        onValueListSuggestionSelected: function (oEvent) {
+            const oItem = oEvent.getParameter("selectedItem");
+            if (!oItem) return;
+
+            const oInput = oEvent.getSource();
+            const oVL = oInput.data("valueList");
+            const oRow = oItem.getBindingContext().getObject();
+            oInput.setValue(oRow[oVL.keyProp]);
+            oInput.setValueState(ValueState.None);
+            this._fillOutFields(oInput.getParent(), oVL, oRow);
         },
 
         /**
