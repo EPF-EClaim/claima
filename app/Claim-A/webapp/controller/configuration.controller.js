@@ -1,88 +1,61 @@
 sap.ui.define([
-    "sap/ui/core/mvc/Controller",
-    "sap/ui/core/Fragment",
-    "sap/ui/model/Sorter",
-    "sap/ui/model/Filter",
-    "sap/ui/model/FilterOperator",
-    "sap/ui/model/json/JSONModel",
-    "sap/ui/core/ListItem",
-    "sap/m/Dialog",
-    "sap/m/VBox",
-    "sap/m/DatePicker",
     "sap/m/Button",
+    "sap/m/DatePicker",
+    "sap/m/Dialog",
     "sap/m/Input",
     "sap/m/Label",
-    "sap/m/Select",
-    "sap/m/MessageToast",
     "sap/m/MessageBox",
-    "claima/utils/Utility",
-    "claima/utils/ExcelExport",
-    "claima/utils/Constants",
+    "sap/m/MessageToast",
+    "sap/m/Select",
     "sap/m/SelectDialog",
     "sap/m/StandardListItem",
-    "sap/ui/core/library"
-], (Controller,
-    Fragment,
-    Sorter,
-    Filter,
-    FilterOperator,
-    JSONModel,
-    ListItem,
-    Dialog,
-    VBox,
+    "sap/m/VBox",
+    "sap/ui/core/Fragment",
+    "sap/ui/core/ListItem",
+    "sap/ui/core/library",
+    "sap/ui/core/mvc/Controller",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator",
+    "sap/ui/model/Sorter",
+    "sap/ui/model/json/JSONModel",
+    "claima/utils/Constants",
+    "claima/utils/ExcelExport",
+    "claima/utils/Utility"
+], (Button,
     DatePicker,
-    Button,
+    Dialog,
     Input,
     Label,
-    Select,
-    MessageToast,
     MessageBox,
-    Utility,
-    ExcelExport,
-    Constants,
+    MessageToast,
+    Select,
     SelectDialog,
     StandardListItem,
-    coreLibrary
+    VBox,
+    Fragment,
+    ListItem,
+    coreLibrary,
+    Controller,
+    Filter,
+    FilterOperator,
+    Sorter,
+    JSONModel,
+    Constants,
+    ExcelExport,
+    Utility
 ) => {
     "use strict";
 
     const { ValueState } = coreLibrary;
-
-    const HEADER_PATH = "/ZCLAIM_TYPE";
-    const ITEMS_PATH = "/ZCLAIM_TYPE/Items";
-    const HEADER_TABLE_ID = "claimTable";
-    const ITEM_TABLE_ID = "ClaimItems--claimitemTable";
-    const ITEM_SETTINGS_DIALOG_ID = "viewSettingsDialogItem";
-
-    const HEADER_FILTERS = [
-        { id: "filterClaimTypeId", property: "CLAIM_TYPE_ID" },
-        { id: "filterClaimTypeDesc", property: "CLAIM_TYPE_DESC" },
-        { id: "filterGlAccount", property: "GL_ACCOUNT" },
-        { id: "filterCostcenter", property: "COST_CENTER" },
-        { id: "filterRequestType", property: "REQUEST_TYPE" },
-        { id: "filterIndOrGroup", property: "IND_OR_GROUP" },
-        { id: "filterProjectClaim", property: "PROJECT_CLAIM" },
-        { id: "filterStartDate", property: "START_DATE" },
-        { id: "filterEndDate", property: "END_DATE" },
-        { id: "filterStatus", property: "STATUS" },
-        { id: "filterCtsApproverPositionId", property: "CTS_APPROVER_POSITION_ID" }
-    ];
-
-    const ITEM_FILTERS = [
-        { id: "filterClaimTypeItemId", property: "CLAIM_TYPE_ITEM_ID" },
-        { id: "filterClaimTypeItemDesc", property: "CLAIM_TYPE_ITEM_DESC" },
-        { id: "filterCategoryId", property: "CATEGORY_ID" },
-        { id: "filterMaterialCode", property: "MATERIAL_CODE" },
-        { id: "filterRisk", property: "RISK" },
-        { id: "filterSubmittedType", property: "SUBMISSION_TYPE" },
-        { id: "filterClaimGrp", property: "IND_OR_GROUP" },
-        { id: "filterClaimFreq", property: "FREQUENCY" },
-        { id: "filterClaimPeriod", property: "PERIOD" },
-        { id: "filterClaimPeriodUnit", property: "PERIOD_UNIT" },
-        { id: "filterItemStartDate", property: "START_DATE" },
-        { id: "filterItemEndDate", property: "END_DATE" },
-        { id: "filterItemStatus", property: "STATUS" }
-    ];
+    const {
+        HEADER_PATH,
+        ITEMS_PATH,
+        HEADER_TABLE_ID,
+        ITEM_TABLE_ID,
+        ITEM_SETTINGS_DIALOG_ID,
+        HEADER_FILTERS,
+        ITEM_FILTERS
+    } = Constants.Configuration.ZCLAIM_TYPE_CONFIGURATION;
 
     return Controller.extend("claima.controller.configuration", {
         /**
@@ -123,7 +96,7 @@ sap.ui.define([
                         sNavigation = mDtdTables[sNavigation];
                     }
                 } catch (oError) {
-                    MessageToast.show(oError.message || "Error");
+                    MessageToast.show(oError.message || Utility.getText("dialog_claiminput_claimid", []));
                 }
             }
             if (sNavigation.includes(oConfig.ZBUDGET)) {
@@ -187,7 +160,7 @@ sap.ui.define([
             const oDetails = this._getDetails(oEvent);
             const sListPath = this._getListPath(oDetails.sPath);
 
-            this._openFormDialog("New Object", "Create", oDetails, "msg_record_created", (oEntry) =>
+            this._openFormDialog(Utility.getText("title_new_object"), Utility.getText("create"), oDetails, "msg_record_created", (oEntry) =>
                 this._createEntry(oDetails.oModel.bindList(sListPath), { ...oEntry, IsActiveEntity: true })
             );
         },
@@ -234,7 +207,7 @@ sap.ui.define([
             if (!oDetails) return;
             const sListPath = this._getListPath(oDetails.sPath);
 
-            this._openFormDialog("Copy Record", "Copy", oDetails, "msg_record_created", (oEntry) =>
+            this._openFormDialog("title_copy_record", "copy", oDetails, "msg_record_created", (oEntry) =>
                 this._createEntry(oDetails.oModel.bindList(sListPath), { ...oEntry, IsActiveEntity: true, HasDraftEntity: false })
             );
         },
@@ -252,7 +225,7 @@ sap.ui.define([
             const oOriginalData = { ...oContext.getObject() };
             const aKeyFields = oDataType.$Key || [];
 
-            this._openFormDialog("Edit Record", "Edit", oDetails, "msg_record_updated", async (oEntry) => {
+            this._openFormDialog("title_edit_record", "edit", oDetails, "msg_record_updated", async (oEntry) => {
                 const bKeyChanged = aKeyFields.some((sKey) => sKey in oEntry && oEntry[sKey] !== oOriginalData[sKey]);
 
                 if (!bKeyChanged) {
@@ -285,43 +258,44 @@ sap.ui.define([
             const { oVBox, oModel, oDataType } = oDetails;
 
             const oDialog = new Dialog({
-                title: sTitle,
+                title: Utility.getText(sTitle, []),
                 contentWidth: "15%",
                 horizontalScrolling: false,
                 content: [oVBox],
                 beginButton: new Button({
-                    text: sActionText,
+                    text: Utility.getText(sActionText, []),
                     press: async () => {
                         if (!this._validateInputs(oVBox, oDataType)) {
-                            MessageToast.show(Utility.getText("msg_required_details"));
+                            MessageToast.show(Utility.getText("msg_required_details",[]));
                             return;
                         }
 
                         const oEntry = this._readInputs(oVBox);
                         if (oEntry.START_DATE && oEntry.END_DATE && oEntry.END_DATE < oEntry.START_DATE) {
-                            MessageToast.show(Utility.getText("endBeforeStart"));
+                            MessageToast.show(Utility.getText("endBeforeStart", []));
                             return;
                         }
 
                         oDialog.setBusy(true);
                         try {
                             await fnSubmit(oEntry);
-                            MessageToast.show(Utility.getText(sSuccessKey));
+                            MessageToast.show(Utility.getText(sSuccessKey, []));
                             oModel.refresh();
                             oDialog.close();
                         } catch (oError) {
-                            MessageBox.error(oError.message);
+                            MessageBox.error(oError?.message || Utility.getText("msg_save_fail"));
                         } finally {
                             oDialog.setBusy(false);
                         }
                     }
                 }),
                 endButton: new Button({
-                    text: "Cancel",
+                    text: Utility.getText("cancel"),
                     press: () => oDialog.close()
                 }),
                 afterClose: () => oDialog.destroy()
             });
+            this.getView().addDependent(oDialog);
             oDialog.open();
         },
 
@@ -503,8 +477,6 @@ sap.ui.define([
                         forceSelection: false,
                         selectedKey: oData[sField] || ""
                     });
-                    // The dialog isn't a view dependent, so the OData model must be set explicitly
-                    oControl.setModel(oModel);
                     oControl.bindItems({
                         path: Constants.Entities.ZREQUEST_TYPE,
                         template: new ListItem({ key: "{REQUEST_TYPE_ID}", text: "{REQUEST_TYPE_DESC}" }),
@@ -725,7 +697,7 @@ sap.ui.define([
                 },
                 cancel: () => oDialog.destroy()
             });
-            oDialog.setModel(this.getView().getModel());
+            this.getView().addDependent(oDialog);
 
             oDialog.bindAggregation("items", {
                 path: oVL.collection,

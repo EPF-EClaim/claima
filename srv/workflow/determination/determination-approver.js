@@ -33,11 +33,6 @@ async function runApproverDetermination(oTx, sId, oWorkflowStepContext, oDescrip
     let aWorkflowApprStep = [];
     let aUniqueApproversDetails = [];
     let aFullApproversDetails = [];
-
-    console.log("Start")
-    
-    const sSystemDate = new Date();
-    const sSystemYear = new Date(sSystemDate).getFullYear();
     
     const aRoleRanks = await retrieveRoleRank();
     
