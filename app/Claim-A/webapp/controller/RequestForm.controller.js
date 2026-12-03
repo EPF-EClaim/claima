@@ -853,8 +853,8 @@ sap.ui.define([
 				internal_order					: oReqItem.INTERNAL_ORDER || null,
 				policy_year						: oReqItem.POLICY_YEAR || null,
 				dependent_national_id			: oReqItem.DEPENDENT_NATIONAL_ID || null,
-				insurance_medical_provider_id	: oReqItem.INSURANCE_MEDICAL_PROVIDER_ID || null,
-				insurance_medical_provider_name	: oReqItem.INSURANCE_MEDICAL_PROVIDER_NAME || null,
+				insurance_provider_id	        : oReqItem.INSURANCE_PROVIDER_ID || null,
+				insurance_provider_name			: oReqItem.INSURANCE_PROVIDER_NAME || null,
 				doc3_filename					: oReqItem.ATTACHMENT3 || "",
 				doc4_filename					: oReqItem.ATTACHMENT4 || "",
 			});
@@ -1528,8 +1528,8 @@ sap.ui.define([
 					INTERNAL_ORDER: 			  oReqHeader.projectcode || null,
 					POLICY_YEAR: 				  oReqItem.policy_year || null,
 					DEPENDENT_NATIONAL_ID:		  oReqItem.dependent_national_id || null,
-					INSURANCE_MEDICAL_PROVIDER_ID:oReqItem.insurance_medical_provider_id || null,
-					INSURANCE_MEDICAL_PROVIDER_NAME:oReqItem.insurance_medical_provider_name || null
+					INSURANCE_PROVIDER_ID:		  oReqItem.insurance_provider_id || null,
+					INSURANCE_PROVIDER_NAME:  	  oReqItem.insurance_provider_name || null
 				};
 
 				if (sAttachment1_SFID) oPayload.ATTACHMENT1 = `${sAttachment1_SFID} - ${oReqItem.doc1.name}`;
@@ -2244,8 +2244,9 @@ sap.ui.define([
 					{ label: "Lodging Category Desc", property: "LODGING_CATEGORY_DESC", type: "string" },
 					{ label: "Estimated Participants", property: "ESTIMATED PARTICIPANTS", type: "string" },
 					{ label: "Cash Advance (Yes/No)", property: "CASH ADVANCE", type: "string" },
-					{ label: "Insurance Medical Provider ID", property: " INSURANCE_MEDICAL_PROVIDER_ID", type: "string" },
-					{ label: "Insurance Medical Provider Name", property: "INSURANCE_MEDICAL_PROVIDER_NAME", type: "string" }
+					{ label: "Insurance Provider ID", property: "INSURANCE_PROVIDER_ID", type: "string" },
+					{ label: "Insurance Provider Name", property: "INSURANCE_PROVIDER_NAME", type: "string" },
+					{ label: "Insurance Provider Desc", property: "INSURANCE_PROVIDER_DESC", type: "string" }
 				];
 
 				const itemsLabels = itemsColumns.map(c => c.label);
@@ -3759,7 +3760,19 @@ sap.ui.define([
 				oAction.getBoundContext().getObject().value;
 
 			this._oReqModel.setProperty("/req_item/dependent_national_id",sNationalId);
-		}
+		},
 
+		/**
+         * Clears Insurance Provider Name when the selected provider is not "Others",
+         * so an old typed name is not saved with a different provider.
+         * @public
+         */
+		onChange_InsuranceProvider: function () {
+			var sProviderId = this._oReqModel.getProperty("/req_item/insurance_provider_id");
+
+			if (sProviderId !== this._oConstant.InsuranceProvider.OTHERS) {
+				this._oReqModel.setProperty("/req_item/insurance_provider_name", null);
+			}
+		}
 	});
 });

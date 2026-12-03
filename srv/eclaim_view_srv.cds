@@ -251,9 +251,9 @@ service ECLAIM_VIEW_SRV @(requires: 'authenticated-user') {
                 ATTACHMENT3,
                 POLICY_YEAR,
                 DEPENDENT_NATIONAL_ID,
-                INSURANCE_MEDICAL_PROVIDER_ID,
-                INSURANCE_MEDICAL_PROVIDER_NAME,
-                ZINSURANCE_MEDICAL_PROVIDER.INSURANCE_MEDICAL_PROVIDER_DESC,
+                INSURANCE_PROVIDER_ID,
+                INSURANCE_PROVIDER_NAME,
+                ZINSURANCE_PROVIDER.INSURANCE_PROVIDER_DESC,
                 ATTACHMENT4,
                 VEHICLE_CLASS_ID
         };
@@ -562,9 +562,6 @@ service ECLAIM_VIEW_SRV @(requires: 'authenticated-user') {
                 NextPolicy.POLICY_NUMBER as NEXT_POLICY_NUMBER,
                 ZCLAIM_ITEM.POLICY_START_DATE,
                 ZCLAIM_ITEM.POLICY_END_DATE,
-                ZCLAIM_ITEM.INSURANCE_MEDICAL_PROVIDER_ID,
-                ZCLAIM_ITEM.ZINSURANCE_MEDICAL_PROVIDER.INSURANCE_MEDICAL_PROVIDER_DESC,
-                ZCLAIM_ITEM.INSURANCE_MEDICAL_PROVIDER_NAME,
                 ZCLAIM_ITEM.ATTACHMENT_FILE_4,
                 ZCLAIM_ITEM.DEPENDENT_NATIONAL_ID                     
         };

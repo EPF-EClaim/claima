@@ -802,9 +802,6 @@ sap.ui.define([
             "MATERIAL_CODE" : "721001006",
             "COST_CENTER" : "100050505"
         },
-        "InsuranceMedicalProvider": {
-            "OTHERS": "4",
-        },
         "MedicalAdvanceInfo": {
             "COST_CENTER": "100000000",
             "GL_ACCOUNT": "214230"
