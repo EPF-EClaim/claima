@@ -12,6 +12,7 @@ const { sendEmailInternal } = require('./utils/EmailHelper');
 const UpdateDependent = require('./utils/UpdateDependent');
 const { logWorkflowHistory, releaseCccServiceTaxBudget, buildBudgetErrorMessage } = require('./workflow/workflow-helper');
 const { syncBudgetReport } = require('./ifams/ifams-budget');
+const sfLib = require('./utils/getSFData');
 
 module.exports = (srv) => {
 
@@ -5273,13 +5274,16 @@ module.exports = (srv) => {
         const sPositionId = req.data.CTS_APPROVER_POSITION_ID;
         if (!sPositionId) return;
 
-        const oEmp = await SELECT.one
-            .from(Constant.Entities.ZEMP_MASTER)
-            .columns(Constant.EntitiesFields.EEID)
-            .where({ [Constant.EntitiesFields.POS]: sPositionId });
-
-        if (!oEmp) {
-            req.error(400, `No employee found for position ${sPositionId}`, "CTS_APPROVER_POSITION_ID");
+        // EmpJob only returns users whose SF status is active
+        let oSFEmp;
+        try {
+            oSFEmp = await sfLib.getSFEmpJob(sPositionId, { by: "position" });
+        } catch (oError) {
+            req.error(502, `Unable to verify position ${sPositionId} in SuccessFactors: ${oError.message}`, "CTS_APPROVER_POSITION_ID");
+            return;
+        }
+        if (!oSFEmp) {
+            req.error(400, `No active employee found for position ${sPositionId}`, "CTS_APPROVER_POSITION_ID");
         }
     });
 }
