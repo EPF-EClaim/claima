@@ -102,7 +102,8 @@ async function retrieveBudgetDetails(sCostCenter, sYear) {
             .where({
                 [Constant.EntitiesFields.FUND_CENTER]   : sCostCenterSafe,
                 [Constant.EntitiesFields.YEAR]          : sYearSafe,
-                [Constant.EntitiesFields.BUDGET_OWNER_ID] : { '<>': '' }
+                [Constant.EntitiesFields.BUDGET_OWNER_ID] : { '!=': null },
+                and: { [Constant.EntitiesFields.BUDGET_OWNER_ID]: { '<>': '' } }
             })
             .columns(
                 Constant.EntitiesFields.YEAR,
