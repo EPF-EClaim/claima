@@ -101,7 +101,8 @@ async function retrieveBudgetDetails(sCostCenter, sYear) {
             .from(sBudgetTablePath)
             .where({
                 [Constant.EntitiesFields.FUND_CENTER]   : sCostCenterSafe,
-                [Constant.EntitiesFields.YEAR]          : sYearSafe
+                [Constant.EntitiesFields.YEAR]          : sYearSafe,
+                [Constant.EntitiesFields.BUDGET_OWNER_ID] : { '<>': '' }
             })
             .columns(
                 Constant.EntitiesFields.YEAR,
