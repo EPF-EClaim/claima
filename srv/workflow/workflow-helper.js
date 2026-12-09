@@ -1348,9 +1348,9 @@ async function insertBudgetLog(oTx, sId, sProgram, sMessage) {
  * CLM: receipt date > item start date > header trip start date
  * REQ: header trip start date > item start date
  * @param {object} oDescriptor 
- * @param {object} oHeader - Claim/Request object
+ * @param {object} oHeader - Claim/Request header
  * @param {object} oItem - Claim/Request Item
- * @re
+ * @returns {string} Receipt date
  */
 function getBudgetReceiptDate(oDescriptor, oHeader, oItem) {
     const { RECEIPT_DATE, START_DATE, TRIP_START_DATE } = Constant.EntitiesFields;
