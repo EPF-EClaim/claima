@@ -58,10 +58,9 @@ async function retrieveHeaderDetails(sId, oDescriptor) {
         Constant.EntitiesFields.EMP_ID,
         Constant.EntitiesFields.COST_CENTER,
         Constant.EntitiesFields.ALTERNATE_COST_CENTER,
-        Constant.EntitiesFields.PROJECT_CODE
+        Constant.EntitiesFields.PROJECT_CODE,
+        Constant.EntitiesFields.TRIP_START_DATE // to be used for cross budget checking
     ];
-
-    if (oDescriptor.entityPrefix === Constant.WorkflowType.REQUEST) aColumns.push(Constant.EntitiesFields.TRIP_START_DATE);  // to be used for cross budget checking
 
     const oHeader =  await cds.run(
         SELECT
@@ -156,7 +155,8 @@ async function retrieveItems(sId, oDescriptor) {
         Constant.EntitiesFields.GL_ACCOUNT,
         oDescriptor.entityAmount,
         Constant.EntitiesFields.MATERIAL_CODE,
-        Constant.EntitiesFields.COST_CENTER
+        Constant.EntitiesFields.COST_CENTER,
+        Constant.EntitiesFields.START_DATE
     ];
 
     if (oDescriptor.entityPrefix === Constant.WorkflowType.REQUEST) {
@@ -167,7 +167,6 @@ async function retrieveItems(sId, oDescriptor) {
     if (oDescriptor.entityPrefix === Constant.WorkflowType.CLAIM) {
         aColumns.push('EARMARKED_FUNDS_DOC_ITEM_ID');
         aColumns.push(Constant.EntitiesFields.RECEIPT_DATE);    // to be used for cross budget checking
-        aColumns.push(Constant.EntitiesFields.START_DATE);
     }
 
     let oQuery = SELECT
@@ -242,25 +241,9 @@ async function retrieveBudgetContext(sId, oDescriptor) {
     const bIsCccRequest = isCccRequestHeader(oHeaderContext, oDescriptor);
 
     for(const oItemContext of aItemsContext) {
-        let sReceiptDate;
         if (bIsCccRequest &&
             oItemContext[Constant.EntitiesFields.CLAIM_TYPE_ITEM_ID] === Constant.ClaimTypeItem.SERV_TAX) {
             continue;
-        }
-
-        // for Elaun Pindah/Elaun Tukar, the receipt date is stored in start date field
-        // applicable for claim type Kilometer/KM
-        const bIsElaunClaim = oItemContext[Constant.EntitiesFields.CLAIM_TYPE_ID] === Constant.ClaimType.ELAUN_PINDAH || 
-                                oItemContext[Constant.EntitiesFields.CLAIM_TYPE_ID] === Constant.ClaimType.ELAUN_TUKAR;
-        if (bIsElaunClaim) {
-            switch (oItemContext[Constant.EntitiesFields.CLAIM_TYPE_ITEM_ID]) {
-                case Constant.ClaimTypeItem.KILOMETER:
-                case Constant.ClaimTypeItem.KM:
-                    sReceiptDate = oItemContext[Constant.EntitiesFields.START_DATE];
-                    break;
-                default:
-                    break;
-            }
         }
 
         aBudgetContexts.push({
@@ -275,9 +258,7 @@ async function retrieveBudgetContext(sId, oDescriptor) {
             EARMARKED_FUNDS_DOC_ITEM_ID: oItemContext.EARMARKED_FUNDS_DOC_ITEM_ID, // Budget release
             ALTERNATE_COST_CENTER   : oHeaderContext.ALTERNATE_COST_CENTER,  // for checking against roll up cost center
             HEADER_COST_CENTER: oHeaderContext[Constant.EntitiesFields.COST_CENTER], // for item cost center validation
-            RECEIPT_DATE: oDescriptor.entityPrefix === Constant.WorkflowType.REQUEST ?
-                oHeaderContext[Constant.EntitiesFields.TRIP_START_DATE] : 
-                (sReceiptDate || oItemContext[Constant.EntitiesFields.RECEIPT_DATE]), // to be used for cross budget checking
+            RECEIPT_DATE: getBudgetReceiptDate(oDescriptor, oHeaderContext, oItemContext), // to be used for cross budget checking
             IO_WBS_IND: sIoWbsInd // to be used for budget locking/checking against project
         })
     }
@@ -1360,6 +1341,23 @@ async function insertBudgetLog(oTx, sId, sProgram, sMessage) {
                 MESSAGE: sMessage
             })
     );
+}
+
+/**
+ * Get the receipt date used for cross-year budget checking.
+ * CLM: receipt date > item start date > header trip start date
+ * REQ: header trip start date > item start date
+ * @param {object} oDescriptor 
+ * @param {object} oHeader - Claim/Request header
+ * @param {object} oItem - Claim/Request Item
+ * @returns {string} Receipt date
+ */
+function getBudgetReceiptDate(oDescriptor, oHeader, oItem) {
+    const { RECEIPT_DATE, START_DATE, TRIP_START_DATE } = Constant.EntitiesFields;
+    const sDate = oDescriptor.entityPrefix === Constant.WorkflowType.CLAIM
+        ? oItem[RECEIPT_DATE] || oItem[START_DATE] || oHeader[TRIP_START_DATE]
+        : oHeader[TRIP_START_DATE] || oItem[START_DATE];
+    return sDate || new Date().toLocaleDateString('en-CA'); 
 }
 
 module.exports = {
