@@ -241,26 +241,10 @@ async function retrieveBudgetContext(sId, oDescriptor) {
     const bIsCccRequest = isCccRequestHeader(oHeaderContext, oDescriptor);
 
     for(const oItemContext of aItemsContext) {
-        let sReceiptDate;
         if (bIsCccRequest &&
             oItemContext[Constant.EntitiesFields.CLAIM_TYPE_ITEM_ID] === Constant.ClaimTypeItem.SERV_TAX) {
             continue;
         }
-
-        switch (oDescriptor.entityPrefix) {
-            case Constant.WorkflowType.REQUEST:
-                sReceiptDate = oHeaderContext[Constant.EntitiesFields.TRIP_START_DATE] ? oHeaderContext[Constant.EntitiesFields.TRIP_START_DATE] :
-                                oItemContext[Constant.EntitiesFields.START_DATE];
-                break;
-            case Constant.WorkflowType.CLAIM:
-                sReceiptDate = oItemContext[Constant.EntitiesFields.RECEIPT_DATE] ? oItemContext[Constant.EntitiesFields.RECEIPT_DATE] : 
-                        oItemContext[Constant.EntitiesFields.START_DATE] ? oItemContext[Constant.EntitiesFields.START_DATE] : 
-                        oHeaderContext[Constant.EntitiesFields.TRIP_START_DATE];
-                break;
-            default:
-                break;
-        }
-        
 
         aBudgetContexts.push({
             INTERNAL_ORDER  : sInternalOrder,
@@ -274,7 +258,7 @@ async function retrieveBudgetContext(sId, oDescriptor) {
             EARMARKED_FUNDS_DOC_ITEM_ID: oItemContext.EARMARKED_FUNDS_DOC_ITEM_ID, // Budget release
             ALTERNATE_COST_CENTER   : oHeaderContext.ALTERNATE_COST_CENTER,  // for checking against roll up cost center
             HEADER_COST_CENTER: oHeaderContext[Constant.EntitiesFields.COST_CENTER], // for item cost center validation
-            RECEIPT_DATE: sReceiptDate, // to be used for cross budget checking
+            RECEIPT_DATE: getBudgetReceiptDate(oDescriptor, oHeaderContext, oItemContext), // to be used for cross budget checking
             IO_WBS_IND: sIoWbsInd // to be used for budget locking/checking against project
         })
     }
@@ -1357,6 +1341,23 @@ async function insertBudgetLog(oTx, sId, sProgram, sMessage) {
                 MESSAGE: sMessage
             })
     );
+}
+
+/**
+ * Get the receipt date used for cross-year budget checking.
+ * CLM: receipt date > item start date > header trip start date
+ * REQ: header trip start date > item start date
+ * @param {object} oDescriptor 
+ * @param {object} oHeader - Claim/Request object
+ * @param {object} oItem - Claim/Request Item
+ * @re
+ */
+function getBudgetReceiptDate(oDescriptor, oHeader, oItem) {
+    const { RECEIPT_DATE, START_DATE, TRIP_START_DATE } = Constant.EntitiesFields;
+    const sDate = oDescriptor.entityPrefix === Constant.WorkflowType.CLAIM
+        ? oItem[RECEIPT_DATE] || oItem[START_DATE] || oHeader[TRIP_START_DATE]
+        : oHeader[TRIP_START_DATE] || oItem[START_DATE];
+    return sDate || new Date().toLocaleDateString('en-CA'); 
 }
 
 module.exports = {
