@@ -51,7 +51,8 @@ const Constant = {
         Admin_System: "Admin_System",
         DTD_Admin: "DTD_Admin",
         Admin_CC: "Admin_CC",
-        CCC_Admin : "CCC_Admin"
+        CCC_Admin : "CCC_Admin",
+        PMD_Medical_Team: "PMD_Medical_Team"
     },
     AccessControlledAdmin: {
         Admin_System: "Admin_System",

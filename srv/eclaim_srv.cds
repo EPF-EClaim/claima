@@ -235,6 +235,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         isDTDAdmin    : Boolean;
         isAdminSystem : Boolean;
         isAdminCC     : Boolean;
+        isPMDMedicalTeam : Boolean;
     }
 
     type UserInfo {
@@ -2310,10 +2311,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         {
             key rh.REQUEST_ID,
                 rh.EMP_ID                                              as EEID,
-                cast(year(add_seconds(
-                    case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
-                        then ch.SUBMITTED_DATE else rh.SUBMITTED_DATE end,
-                    28800)) as Integer)                                as ENTITLEMENT_YEAR,
+                cast(year(add_seconds(rh.SUBMITTED_DATE, 28800)) as Integer) as ENTITLEMENT_YEAR,
                 cast(ch.CLAIM_ID as String)                            as CLAIM_ID,
                 cast(coalesce(ca.POLICY_YEAR, ra.POLICY_YEAR) as String(4)) as POLICY_YEAR,
                 ra.ADVANCE_AMOUNT,
@@ -2382,16 +2380,13 @@ service eclaim_srv @(requires: 'authenticated-user') {
                     else 2
                 end as Integer)                                        as STAGE_CRIT,
 
-                cast(case when b.IS_DECLARED = 0 then 1 else 0 end as Integer) as IS_OUTSTANDING,
+                // pushed back / rejected advances were never paid out
+                cast(case when b.IS_DECLARED = 0
+                        and b.REQUEST_STATUS_ID not in ('STAT03', 'STAT04')
+                        then 1 else 0 end as Integer)                as IS_OUTSTANDING,
                 cast(case when b.IS_DECLARED = 0
                         and coalesce(b.DAYS_SINCE_PAYMENT, 0) >= 30
                         then 1 else 0 end as Integer)                as IS_OVERDUE,
-
-                cast(case when b.IS_DECLARED = 1
-                        and coalesce(b.DECLARED_AMOUNT, 0) < b.ADVANCE_AMOUNT
-                        and coalesce(b.REPAY_AMOUNT, 0)
-                            <> b.ADVANCE_AMOUNT - coalesce(b.DECLARED_AMOUNT, 0)
-                        then 1 else 0 end as Integer)                as REFUND_MISMATCH,
 
                 cast(case when b.IS_MIGRATED = 1
                         and b.IS_DECLARED = 1
@@ -2443,10 +2438,13 @@ service eclaim_srv @(requires: 'authenticated-user') {
             and d.DEPENDENT_NO = k.DEPENDENT
         left join ECLAIM.ZEMP_RELATIONSHIP as rel
             on rel.RELATIONSHIP_TYPE_ID = d.RELATIONSHIP
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
         {
             key cast('D|' || k.DKEY as String(255))                      as ROW_KEY,
                 cast(h.REQUEST_ID as String)                             as REQUEST_ID,
                 h.EEID,
+                e.NAME                                                   as EMP_NAME,
                 h.ENTITLEMENT_YEAR,
                 cast(h.CLAIM_ID as String)                               as CLAIM_ID,
                 cast(1 as Integer)                                       as LINE_SEQ,
@@ -2470,8 +2468,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
                         else '-' end as String(30))                    as VARIANCE,
                 cast('-' as String(30))                                  as REFUND_DUE,
                 cast('-' as String(30))                                  as REFUND_AMOUNT,
-                cast('-' as String(20))                                  as REFUND_CHECK,
-                cast(0 as Integer)                                       as REFUND_CRIT,
                 // ---- Dependent mismatch between advance and declaration ----
                 cast(case
                     when h.IS_DECLARED = 0                             then '-'
@@ -2495,10 +2491,14 @@ service eclaim_srv @(requires: 'authenticated-user') {
 
         // ---------- Cash Refund row ----------
         union all
-        select from ZMED_ADV_HDR as h {
+        select from ZMED_ADV_HDR as h
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
+        {
             key cast('R|' || h.REQUEST_ID as String(255))              as ROW_KEY,
                 cast(h.REQUEST_ID as String)                           as REQUEST_ID,
                 h.EEID,
+                e.NAME                                                 as EMP_NAME,
                 h.ENTITLEMENT_YEAR,
                 cast(h.CLAIM_ID as String)                             as CLAIM_ID,
                 cast(2 as Integer)                                     as LINE_SEQ,
@@ -2512,12 +2512,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
                 cast('-' as String(30))                                  as VARIANCE,
                 cast(cast(h.REFUND_DUE as Decimal(16, 2)) as String(30)) as REFUND_DUE,
                 cast(coalesce(cast(h.REFUND_AMOUNT as String), '-') as String(30)) as REFUND_AMOUNT,
-                cast(case when h.REFUND_MISMATCH = 1 then 'Refund ≠ Due'
-                        when h.REFUND_DUE = 0 and h.REFUND_AMOUNT is not null then 'Not Required'
-                        else '-' end as String(20))                    as REFUND_CHECK,
-                cast(case when h.REFUND_MISMATCH = 1
-                            or (h.REFUND_DUE = 0 and h.REFUND_AMOUNT is not null)
-                        then 2 else 0 end as Integer)                as REFUND_CRIT,
                 cast('-' as String(20))                                  as DEP_CHECK,
                 cast(0 as Integer)                                       as DEP_CRIT,
                 h.ADVANCE_PAYMENT_DATE,
@@ -2592,10 +2586,13 @@ service eclaim_srv @(requires: 'authenticated-user') {
             and d.DEPENDENT_NO = cd.DEPENDENT
         left join ECLAIM.ZEMP_RELATIONSHIP as rel
             on rel.RELATIONSHIP_TYPE_ID = d.RELATIONSHIP
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
         {
             key cast(h.CLAIM_ID || '|' || coalesce(cd.DEPENDENT, '') as String(255)) as ROW_KEY,
                 cast(h.CLAIM_ID as String)                             as CLAIM_ID,
                 h.EEID,
+                e.NAME                                                 as EMP_NAME,
                 h.ENTITLEMENT_YEAR,
                 cast(cd.POLICY_YEAR as String(4))                      as POLICY_YEAR,
                 cast(case
@@ -2632,7 +2629,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
                 ENTITLEMENT_YEAR,
                 IS_OUTSTANDING                          as OUTSTANDING,
                 IS_OVERDUE                              as OVERDUE,
-                REFUND_MISMATCH                         as MISMATCH,
                 IS_MIGRATED                             as MIGRATED,
                 MIGRATED_ISSUE                          as MIG_ISSUE
         }
@@ -2643,7 +2639,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
                 ENTITLEMENT_YEAR,
                 cast(0 as Integer)                      as OUTSTANDING,
                 cast(0 as Integer)                      as OVERDUE,
-                cast(0 as Integer)                      as MISMATCH,
                 IS_MIGRATED                             as MIGRATED,
                 MIGRATED_ISSUE                          as MIG_ISSUE
         };
@@ -2656,7 +2651,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
             key ENTITLEMENT_YEAR,
                 cast(sum(OUTSTANDING) as Integer) as OUTSTANDING_COUNT,
                 cast(sum(OVERDUE)     as Integer) as OVERDUE_COUNT,
-                cast(sum(MISMATCH)    as Integer) as MISMATCH_COUNT,
                 cast(sum(MIGRATED)    as Integer) as MIGRATED_COUNT,
                 cast(sum(MIG_ISSUE)   as Integer) as MIGRATED_ISSUE_COUNT
         }
@@ -2678,6 +2672,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
             key a.EEID,
             key a.ENTITLEMENT_YEAR,
                 e.NAME,
+                e.HIRE_DATE,
                 b.ENTITLED_AMOUNT,
                 b.CLAIMED_AMOUNT                                       as USED_AMOUNT,
                 b.PENDING_REQUEST_AMOUNT                               as PENDING_AMOUNT,
@@ -2686,8 +2681,6 @@ service eclaim_srv @(requires: 'authenticated-user') {
                 a.OUTSTANDING_COUNT,
                 a.OVERDUE_COUNT,
                 cast(case when a.OVERDUE_COUNT > 0 then 1 else 0 end as Integer) as OVERDUE_CRIT,
-                a.MISMATCH_COUNT,
-                cast(case when a.MISMATCH_COUNT > 0 then 2 else 0 end as Integer) as MISMATCH_CRIT,
                 a.MIGRATED_COUNT,
                 cast(case when a.MIGRATED_COUNT > 0
                         and ( a.MIGRATED_ISSUE_COUNT > 0

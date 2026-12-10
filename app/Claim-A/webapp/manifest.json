@@ -5884,7 +5884,7 @@
                     "id": "ZMED_EMP_SUMMARY",
                     "name": "sap.fe.templates.ListReport",
                     "options": {
-                        "model": "<same model as now>",
+                        "model": "employee",
                         "settings": {
                             "contextPath": "/ZMED_EMP_SUMMARY",
                             "initialLoad": "Enabled",

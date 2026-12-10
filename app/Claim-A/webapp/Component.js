@@ -203,7 +203,8 @@ sap.ui.define([
                 isDTDAdmin: oRoles.isDTDAdmin,
                 isAdminSystem: oRoles.isAdminSystem,
                 isAdminCC: oRoles.isAdminCC,
-                isCCCAdmin: oRoles.isCCCAdmin
+                isCCCAdmin: oRoles.isCCCAdmin,
+                isPMDMedicalTeam: oRoles.isPMDMedicalTeam
             };
 
             // Independent flags: a user can hold several of these

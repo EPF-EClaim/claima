@@ -90,12 +90,13 @@ module.exports = (srv) => {
             }
 
             const oRoles = {
-                isClaimant: true,       // remember changed from req.user.is('Claimant') to true, as all users are claimants by default
+                isClaimant: req.user.is('Claimant'),
                 isApprover: req.user.is('Approver'),
                 isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin),
-                isAdminSystem: true,    // remember changed from req.user.is(Constant.Admin.Admin_System) to true, as all users are system admins by default
+                isAdminSystem: req.user.is(Constant.Admin.Admin_System),
                 isAdminCC: req.user.is(Constant.Admin.Admin_CC),
-                isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin)
+                isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin),
+                isPMDMedicalTeam: req.user.is(Constant.Admin.PMD_Medical_Team)
             };
 
             let sDeptDesc = "UNKNOWN";

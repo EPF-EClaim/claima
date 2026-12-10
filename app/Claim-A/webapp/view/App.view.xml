@@ -96,7 +96,7 @@
                     <tnt:NavigationListGroup 
                         text="{i18n>nav_analytics}" 
                         expanded="false" 
-                        visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} }"
+                        visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} || ${roleModel>/isPMDMedicalTeam} }"
                     >
                         <tnt:NavigationListItem
                             icon="sap-icon://doc-attachment"
@@ -170,7 +170,7 @@
                             text="{i18n>nav_medicalreport}"
                             enabled="true"
                             key="medical_report"
-                            visible="{= ${roleModel>/JKEW_role} }"
+                            visible="{roleModel>/isPMDMedicalTeam}"
                         >
                         </tnt:NavigationListItem>
                     </tnt:NavigationListGroup>    

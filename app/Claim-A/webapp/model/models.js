@@ -59,6 +59,7 @@ sap.ui.define([
                     isAdminCC: false,
                     isAdminSystem: false,
                     isCCCAdmin: false, 
+                    isPMDMedicalTeam: false,
                     DTDAdmin_role: false, 
                     JKEW_role: false,
                     Admin_role: false,

@@ -29,6 +29,10 @@
     {
       "name": "$XSAPPNAME.CCC_Admin",
       "description": "CCC_Admin"
+    },
+    {
+      "name": "$XSAPPNAME.PMD_Medical_Team",
+      "description": "PMD_Medical_Team"
     }
   ],
   "attributes": [],
@@ -86,6 +90,14 @@
       "description": "generated",
       "scope-references": [
         "$XSAPPNAME.CCC_Admin"
+      ],
+      "attribute-references": []
+    },
+    {
+      "name": "PMD_Medical_Team",
+      "description": "PMD_Medical_Team",
+      "scope-references": [
+        "$XSAPPNAME.PMD_Medical_Team"
       ],
       "attribute-references": []
     }

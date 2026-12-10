@@ -9319,6 +9319,7 @@ annotate eclaim_srv.ZMED_EMP_SUMMARY with @(
     UI.LineItem: [
         { Value: EEID },
         { Value: NAME },
+        { Value: HIRE_DATE },
         { Value: ENTITLEMENT_YEAR },
         { Value: ENTITLED_AMOUNT },
         { Value: USED_AMOUNT },
@@ -9326,13 +9327,13 @@ annotate eclaim_srv.ZMED_EMP_SUMMARY with @(
         { Value: BALANCE,           Criticality: BALANCE_CRIT },
         { Value: OUTSTANDING_COUNT },
         { Value: OVERDUE_COUNT,     Criticality: OVERDUE_CRIT },
-        { Value: MISMATCH_COUNT,    Criticality: MISMATCH_CRIT },
         { Value: MIGRATED_COUNT,    Criticality: MIGRATED_CRIT },
         { Value: BALANCE_CHECK,     Criticality: BALANCE_CHECK_CRIT }
     ]
 ) {
     EEID               @title: 'Employee ID';
     NAME               @title: 'Employee Name';
+    HIRE_DATE          @title: 'Hire Date';
     ENTITLEMENT_YEAR   @title: 'Year';
     ENTITLED_AMOUNT    @title: 'Entitlement (RM)';
     USED_AMOUNT        @title: 'Used (RM)';
@@ -9340,12 +9341,10 @@ annotate eclaim_srv.ZMED_EMP_SUMMARY with @(
     BALANCE            @title: 'Balance (RM)';
     OUTSTANDING_COUNT  @title: 'Outstanding Advances';
     OVERDUE_COUNT      @title: 'Overdue Advances';
-    MISMATCH_COUNT     @title: 'Refund Mismatch';
     MIGRATED_COUNT     @title: 'Migrated Records';
     BALANCE_CHECK      @title: 'Balance Check';
     BALANCE_CRIT       @UI.Hidden;
     OVERDUE_CRIT       @UI.Hidden;
-    MISMATCH_CRIT      @UI.Hidden;
     MIGRATED_CRIT      @UI.Hidden;
     BALANCE_CHECK_CRIT @UI.Hidden;
 };
@@ -9360,6 +9359,8 @@ annotate eclaim_srv.ZMED_ADV_TRACK with @(
     UI.HeaderInfo: { TypeName: 'Medical Advance', TypeNamePlural: 'Medical Advances' },
     UI.SelectionFields: [ EEID, ENTITLEMENT_YEAR ],
     UI.LineItem: [
+        { Value: EEID },
+        { Value: EMP_NAME },
         { Value: REQUEST_ID },
         { Value: CLAIM_ID },
         { Value: LINE_TYPE },
@@ -9373,7 +9374,6 @@ annotate eclaim_srv.ZMED_ADV_TRACK with @(
         { Value: VARIANCE },
         { Value: REFUND_DUE },
         { Value: REFUND_AMOUNT },
-        { Value: REFUND_CHECK,   Criticality: REFUND_CRIT },
         { Value: ADVANCE_PAYMENT_DATE },
         { Value: DAYS_SINCE_PAYMENT },
         { Value: STAGE,          Criticality: STAGE_CRIT },
@@ -9393,6 +9393,7 @@ annotate eclaim_srv.ZMED_ADV_TRACK with @(
     }
 ) {
     EEID                 @title: 'Employee ID';
+    EMP_NAME             @title: 'Employee Name';
     ENTITLEMENT_YEAR     @title: 'Year';
     REQUEST_ID           @title: 'Advance ID';
     CLAIM_ID             @title: 'Declaration Claim ID';
@@ -9406,9 +9407,8 @@ annotate eclaim_srv.ZMED_ADV_TRACK with @(
     VARIANCE             @title: 'Variance (RM)';
     REFUND_DUE           @title: 'Refund Due (RM)';
     REFUND_AMOUNT        @title: 'Refund Amount (RM)';
-    REFUND_CHECK         @title: 'Refund Check';
     DEP_CHECK            @title: 'Dependent Check';
-    ADVANCE_PAYMENT_DATE @title: 'Advance Payment Date';
+    ADVANCE_PAYMENT_DATE @title: 'Payment Date';
     DAYS_SINCE_PAYMENT   @title: 'Days Since Payment';
     STAGE                @title: 'Stage';
     REQUEST_STATUS       @title: 'Advance Status';
@@ -9416,7 +9416,6 @@ annotate eclaim_srv.ZMED_ADV_TRACK with @(
     MIGRATED_CHECK       @title: 'Migrated Data';
     ROW_KEY              @UI.Hidden;
     LINE_SEQ             @UI.Hidden;
-    REFUND_CRIT          @UI.Hidden;
     STAGE_CRIT           @UI.Hidden;
     MIGRATED_CRIT        @UI.Hidden;
     DEP_CRIT             @UI.Hidden;
@@ -9426,6 +9425,8 @@ annotate eclaim_srv.ZMED_PAYCLAIM_TRACK with @(
     UI.HeaderInfo: { TypeName: 'Medical Claim', TypeNamePlural: 'Pay & Claim' },
     UI.SelectionFields: [ EEID, ENTITLEMENT_YEAR ],
     UI.LineItem: [
+        { Value: EEID },
+        { Value: EMP_NAME },
         { Value: CLAIM_ID },
         { Value: DEPENDENT_NAME },
         { Value: POLICY_YEAR },
@@ -9451,6 +9452,7 @@ annotate eclaim_srv.ZMED_PAYCLAIM_TRACK with @(
     }
 ) {
     EEID             @title: 'Employee ID';
+    EMP_NAME         @title: 'Employee Name';
     ENTITLEMENT_YEAR @title: 'Year';
     CLAIM_ID         @title: 'Claim ID';
     DEPENDENT_NAME   @title: 'Dependent';
