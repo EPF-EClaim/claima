@@ -17,6 +17,7 @@ sap.ui.define([
 		_oAttachedTable: null,
 		_fnAttachedItemPress: null,
 		_fnAttachedCellClick: null,
+		_bDefaultYearApplied: false,
 
 		override: {
 
@@ -53,6 +54,7 @@ sap.ui.define([
 		_onRouteMatched: function (oEvent) {
 
 			const sRouteName = oEvent.getParameter("name");
+			const sPreviousRouteName = this._sCurrentRouteName;
 			this._sCurrentRouteName = sRouteName;
 
 			if (
@@ -100,8 +102,17 @@ sap.ui.define([
 			 * ========================= */
 			if (sRouteName === "ZEMP_CC_BUDGET_REPORT") {
 
+				if (sPreviousRouteName !== "ZEMP_CC_BUDGET_DETAIL") {
+					this._bDefaultYearApplied = false;
+				}
+
 				this._reportTimer = setTimeout(() => {
 					if (currentToken !== this._navToken) return;
+
+					const oMdcTable = oView.findAggregatedObjects(true, oControl =>
+						oControl.isA("sap.ui.mdc.Table")
+					)[0];
+					this._applyDefaultEffectiveYear(oMdcTable);
 
 					const oTable = fnGetInnerTable();
 					if (!oTable) return;
@@ -675,7 +686,34 @@ sap.ui.define([
 				ApproverPopup.onClickChangeApprover([oContext]);
 
 			});
-		}
+		},
+
+		/* ==============================
+		 * DEFAULT YEAR FILTER   
+		 * ============================== */
+		_applyDefaultEffectiveYear: function (oMdcTable) {
+
+			if (!oMdcTable || this._bDefaultYearApplied) return;
+
+			try {
+				const sCurrentYear = String(new Date().getFullYear());
+				const oConditions = oMdcTable.getFilterConditions() || {};
+
+				// Always reset YEAR to current year when entering from menu
+				oConditions.YEAR = [{
+					operator: "EQ",
+					values: [sCurrentYear]
+				}];
+
+				oMdcTable.setFilterConditions(oConditions);
+				oMdcTable.rebind();
+
+				this._bDefaultYearApplied = true;
+			} catch (oError) {
+				// Allow retry on next route match if applying failed
+				this._bDefaultYearApplied = false;
+			}
+		},
 
 	});
 });

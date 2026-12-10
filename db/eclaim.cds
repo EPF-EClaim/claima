@@ -144,6 +144,12 @@ entity ZREQUEST_HEADER : managed {
         ATTACHMENT3                   : String         @Common.Label: 'Attachment 3';
         ATTACHMENT4                   : String         @Common.Label: 'Attachment 4';
         PAYMENT_DUE_DATE              : Date           @Common.Label: 'Payment Due Date';
+        EARMARKED_FUNDS_DOC_ID        : String(10)     @Common.Label: 'Earmarked Funds Document ID';
+        EARMARKED_FUNDS_DOC_YEAR      : String(4)      @Common.Label: 'Earmarked Funds Document Year';
+        EARMARKED_FUNDS_DOC_COMP_CODE : String(4)      @Common.Label: 'Earmarked Funds Company Code';
+        FI_DOCUMENT_NUMBER            : String(10)     @Common.Label: 'FI Document Number';
+        FI_DOCUMENT_YEAR              : String(4)      @Common.Label: 'FI Document Year';
+        FI_DOCUMENT_COMP_CODE         : String(4)      @Common.Label: 'FI Company Code';
         ZREQUEST_ITEM                 : Composition of many ZREQUEST_ITEM
                                             on ZREQUEST_ITEM.REQUEST_ID = REQUEST_ID;
         ZREQUEST_TYPE                 : Association to one ZREQUEST_TYPE
@@ -257,6 +263,7 @@ entity ZREQUEST_ITEM : managed {
         INSURANCE_MEDICAL_PROVIDER_ID   : String(3)      @Common.Label: 'Insurance Medical Provider';
         INSURANCE_MEDICAL_PROVIDER_NAME : String         @Common.Label: 'Insurance Medical Provider Name';
         ATTACHMENT4                     : String         @Common.Label: 'Attachment 4';
+        EARMARKED_FUNDS_DOC_ITEM_ID     : String(3)      @Common.Label: 'Earmarked Funds Document Item ID';
         ZREQUEST_HEADER                 : Association to one ZREQUEST_HEADER
                                               on ZREQUEST_HEADER.REQUEST_ID = REQUEST_ID;
         ZMARITAL_CAT                    : Association to one ZMARITAL_CAT
@@ -675,6 +682,8 @@ entity ZCLAIM_ITEM : managed {
                                               on ZINTERNAL_ORDER.IO_ID = INTERNAL_ORDER;
         ZINSURANCE_MEDICAL_PROVIDER     : Association to ZINSURANCE_MEDICAL_PROVIDER
                                               on ZINSURANCE_MEDICAL_PROVIDER.INSURANCE_MEDICAL_PROVIDER_ID = INSURANCE_MEDICAL_PROVIDER_ID;
+        ZPROJECT_HDR                    : Association to ZPROJECT_HDR
+                                              on ZPROJECT_HDR.PROJECT_CODE_IO = INTERNAL_ORDER;
 }
 
 entity ZLODGING_CAT : managed {
@@ -1059,22 +1068,24 @@ entity ZEMP_DEPENDENT : managed {
         MEDICAL_BENEFICIARY               : Boolean       @Common.Label: 'Medical Beneficiary';  
 }
 
-
 entity ZPROJECT_HDR : managed {
-    key PROJECT_CODE_IO : String    @mandatory  @Common.Label: 'Project Code(IO)';
-        PROJECT_DESC    : String    @Common.Label: 'Project Description';
-        GL_ACCOUNT      : String(6) @Common.Label: 'GL Account';
-        COST_CENTER     : String(9) @Common.Label: 'Cost Center';
-        STATUS          : String    @Common.Label: 'Status';
-        BUFFER_FIELD1   : String    @Common.Label: 'Buffer Field 1';
-        BUFFER_FIELD2   : String    @Common.Label: 'Buffer Field 2';
-        START_DATE      : Date      @Common.Label: 'Start Date';
-        END_DATE        : Date      @Common.Label: 'End Date';
-        IO_WBS_IND      : String(3) @Common.Label: 'IO Code / WBS Code Indicator';
+    key PROJECT_CODE_IO             : String      @mandatory  @Common.Label: 'Project Code(IO)';
+        PROJECT_DESC                : String      @Common.Label: 'Project Description';
+        GL_ACCOUNT                  : String(6)   @Common.Label: 'GL Account';
+        COST_CENTER                 : String(9)   @Common.Label: 'Cost Center';
+        STATUS                      : String      @Common.Label: 'Status';
+        BUFFER_FIELD1               : String      @Common.Label: 'Buffer Field 1';
+        BUFFER_FIELD2               : String      @Common.Label: 'Buffer Field 2';
+        START_DATE                  : Date        @Common.Label: 'Start Date';
+        END_DATE                    : Date        @Common.Label: 'End Date';
+        IO_WBS_IND                  : String(3)   @Common.Label: 'IO Code / WBS Code Indicator';
+        PROJECT_OWNER_POSITION_ID   : String(10)  @mandatory  @Common.Label: 'Position ID';
         ZGL_ACCOUNT     : Association to ZGL_ACCOUNT
                               on ZGL_ACCOUNT.GL_ACCOUNT_ID = GL_ACCOUNT;
         ZCOST_CENTER    : Association to ZCOST_CENTER
                               on ZCOST_CENTER.COST_CENTER_ID = COST_CENTER;
+        ZEMP_MASTER     : Association to ZEMP_MASTER
+                              on ZEMP_MASTER.POS = PROJECT_OWNER_POSITION_ID;
 }
 
 entity ZBRANCH : managed {
