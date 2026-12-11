@@ -2175,7 +2175,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         select from ZMED_RPT_LINES as l {
             key cast('C|' || l.ROW_KEY as String(260))                           as UKEY,
                 l.EEID,
-                cast(year(add_seconds(l.SUBMITTED_DATE, 28800)) as Integer)      as ENTITLEMENT_YEAR,
+                cast(year(add_seconds(l.SUBMITTED_DATE, 28800)) as String(4))    as ENTITLEMENT_YEAR,
                 cast(coalesce(l.AMOUNT_CLAIMED, 0) as Decimal(16, 2))            as CLAIMED,
                 cast(0 as Decimal(16, 2))                                        as PENDING
         }
@@ -2183,7 +2183,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         select from ZMED_RPT_LINES as l {
             key cast('P|' || l.ROW_KEY as String(260))                           as UKEY,
                 l.EEID,
-                cast(year(add_seconds(l.REQ_SUBMITTED_DATE, 28800)) as Integer)  as ENTITLEMENT_YEAR,
+                cast(year(add_seconds(l.REQ_SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
                 cast(0 as Decimal(16, 2))                                        as CLAIMED,
                 l.PENDING_ADV_AMOUNT                                             as PENDING
         }
@@ -2311,7 +2311,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         {
             key rh.REQUEST_ID,
                 rh.EMP_ID                                              as EEID,
-                cast(year(add_seconds(rh.SUBMITTED_DATE, 28800)) as Integer) as ENTITLEMENT_YEAR,
+                cast(year(add_seconds(rh.SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
                 cast(ch.CLAIM_ID as String)                            as CLAIM_ID,
                 cast(coalesce(ca.POLICY_YEAR, ra.POLICY_YEAR) as String(4)) as POLICY_YEAR,
                 ra.ADVANCE_AMOUNT,
@@ -2544,7 +2544,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         {
             key ch.CLAIM_ID,
                 ch.EMP_ID                                              as EEID,
-                cast(year(add_seconds(ch.SUBMITTED_DATE, 28800)) as Integer) as ENTITLEMENT_YEAR,
+                cast(year(add_seconds(ch.SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
                 ca.POLICY_YEAR,
                 cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
                         then ca.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_CLAIMED,

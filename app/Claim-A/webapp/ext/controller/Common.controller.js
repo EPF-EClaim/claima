@@ -438,7 +438,7 @@ sap.ui.define([
                 const oArgs = oEvent.getParameter("arguments") || {};
                 this._oMedFilter = {
                     EEID: decodeURIComponent(oArgs.EEID || ""),
-                    YEAR: Number(decodeURIComponent(oArgs.ENTITLEMENT_YEAR || "0"))
+                    YEAR: decodeURIComponent(oArgs.ENTITLEMENT_YEAR || "")
                 };
 
                 this._applyMedDetailFilter(oView, currentToken, 0);

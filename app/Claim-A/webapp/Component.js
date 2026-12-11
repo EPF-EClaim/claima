@@ -345,7 +345,8 @@ sap.ui.define([
                 const bAdmin = oRoleModel.getProperty("/isAdminSystem") ||
                                oRoleModel.getProperty("/isDTDAdmin") ||
                                oRoleModel.getProperty("/isAdminCC") ||
-                               oRoleModel.getProperty("/isCCCAdmin");
+                               oRoleModel.getProperty("/isCCCAdmin") ||
+                               oRoleModel.getProperty("/isPMDMedicalTeam");
 
                 if (!bAdmin) {
                     this.getRouter().navTo("Dashboard", {}, true);

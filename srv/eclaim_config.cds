@@ -9460,7 +9460,7 @@ annotate eclaim_srv.ZMED_PAYCLAIM_TRACK with @(
     PROVIDER_NAME    @title: 'Insurance Provider';
     AMOUNT_CLAIMED   @title: 'Claimed (RM)';
     AMOUNT_APPROVED  @title: 'Approved (RM)';
-    STATUS           @title: 'Status';
+    STATUS           @Common.Label: 'Status';
     SUBMITTED_DATE   @title: 'Submitted Date';
     PAYMENT_DATE     @title: 'Payment Date';
     MIGRATED_CHECK   @title: 'Migrated Data';
