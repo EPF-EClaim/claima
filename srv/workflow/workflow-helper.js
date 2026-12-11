@@ -59,7 +59,8 @@ async function retrieveHeaderDetails(sId, oDescriptor) {
         Constant.EntitiesFields.COST_CENTER,
         Constant.EntitiesFields.ALTERNATE_COST_CENTER,
         Constant.EntitiesFields.PROJECT_CODE,
-        Constant.EntitiesFields.TRIP_START_DATE // to be used for cross budget checking
+        Constant.EntitiesFields.TRIP_START_DATE // to be used for cross budget checking,
+        Constant.EntitiesFields.CLAIM_TYPE_ID
     ];
 
     const oHeader =  await cds.run(

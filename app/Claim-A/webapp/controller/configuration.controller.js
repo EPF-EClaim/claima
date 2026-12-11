@@ -1,112 +1,124 @@
 sap.ui.define([
-    "sap/ui/core/mvc/Controller",
-    "sap/ui/model/Sorter",
-    "sap/ui/model/Filter",
-    "sap/ui/model/FilterOperator",
-    "sap/ui/model/json/JSONModel",
-    "sap/ui/core/ListItem",
-    "sap/m/Dialog",
-    "sap/m/VBox",
-    "sap/m/DatePicker",
     "sap/m/Button",
+    "sap/m/DatePicker",
+    "sap/m/Dialog",
     "sap/m/Input",
     "sap/m/Label",
-    "sap/m/Select",
-    "sap/m/MessageToast",
     "sap/m/MessageBox",
-    "claima/utils/Utility",
+    "sap/m/MessageToast",
+    "sap/m/Select",
+    "sap/m/SelectDialog",
+    "sap/m/StandardListItem",
+    "sap/m/VBox",
+    "sap/ui/core/Fragment",
+    "sap/ui/core/ListItem",
+    "sap/ui/core/library",
+    "sap/ui/core/mvc/Controller",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator",
+    "sap/ui/model/Sorter",
+    "sap/ui/model/json/JSONModel",
+    "claima/utils/Constants",
     "claima/utils/ExcelExport",
-    "sap/ui/export/Spreadsheet",
-    "sap/ui/export/library",
-    "claima/utils/Constants"
-], (Controller,
-    Sorter,
-    Filter,
-    FilterOperator,
-    JSONModel,
-    ListItem,
-    Dialog,
-    VBox,
+    "claima/utils/Utility"
+], (Button,
     DatePicker,
-    Button,
+    Dialog,
     Input,
     Label,
-    Select,
-    MessageToast,
     MessageBox,
-    Utility,
+    MessageToast,
+    Select,
+    SelectDialog,
+    StandardListItem,
+    VBox,
+    Fragment,
+    ListItem,
+    coreLibrary,
+    Controller,
+    Filter,
+    FilterOperator,
+    Sorter,
+    JSONModel,
+    Constants,
     ExcelExport,
-    Spreadsheet,
-    exportLibrary,
-    Constants
+    Utility
 ) => {
     "use strict";
 
+    const { ValueState } = coreLibrary;
+    const {
+        HEADER_PATH,
+        ITEMS_PATH,
+        HEADER_TABLE_ID,
+        ITEM_TABLE_ID,
+        ITEM_SETTINGS_DIALOG_ID,
+        HEADER_FILTERS,
+        ITEM_FILTERS
+    } = Constants.Configuration.ZCLAIM_TYPE_CONFIGURATION;
+
     return Controller.extend("claima.controller.configuration", {
+        /**
+         * Caches the "constant" model data, sets up the local "config" (list/object mode) and
+         * "view" (selection state) models, and resets to list mode whenever the ZCLAIM_TYPE route is matched.
+         */
         onInit() {
             this._oConstant = this.getOwnerComponent().getModel("constant").getData();
 
-            this._oAppModel = new JSONModel({
-                mode: "list",
-                selectedHeader: null
-            });
-            this.getView().setModel(this._oAppModel, "config");
+            this.getView().setModel(new JSONModel({ mode: "list" }), "config");
+            this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
 
-            var oViewModel = new JSONModel({
-                hasSelection: false,
-                selectedContextPath: null
-            });
-            this.getView().setModel(oViewModel, "view");
-
-            const oRouter = this.getOwnerComponent().getRouter();
-            oRouter.getRoute("ZCLAIM_TYPE").attachPatternMatched(this._onListRouteMatched, this);
+            this.getOwnerComponent().getRouter().getRoute("ZCLAIM_TYPE")
+                .attachPatternMatched(this._onListRouteMatched, this);
         },
 
+        /**
+         * Navigates to the route named after the pressed card's ID.
+         * Employee master, dependent and number range go to their DTD route when FeatureControl
+         * has operationHidden === false (if FeatureControl can't be read, a toast is shown and the
+         * normal route is used); any ID containing ZBUDGET goes to the ZBUDGET route.
+         * @param {sap.ui.base.Event} oEvent Press event of the configuration card
+         * @returns {Promise<void>}
+         */
         onOpenConfigTable: async function (oEvent) {
-            var sNavigation = oEvent.getSource().getId().split("--").pop();
-            const oModel = this.getView().getModel();
-            const oCtx = oModel.bindContext("/FeatureControl");
-            const sEmpMaster = this._oConstant.Configuration.ZEMP_MASTER,
-                sEmpMasterDTD = this._oConstant.Configuration.ZEMP_MASTER_DTD,
-                sEmpDep = this._oConstant.Configuration.ZEMP_DEPENDENT,
-                sEmpDepDTD = this._oConstant.Configuration.ZEMP_DEPENDENT_DTD,
-                sNumRange = this._oConstant.Configuration.ZNUM_RANGE,
-                sNumRangeDTD = this._oConstant.Configuration.ZNUM_RANGE_DTD,
-                sBudget = this._oConstant.Configuration.ZBUDGET;
+            const oConfig = this._oConstant.Configuration;
+            const mDtdTables = {
+                [oConfig.ZEMP_MASTER]: oConfig.ZEMP_MASTER_DTD,
+                [oConfig.ZEMP_DEPENDENT]: oConfig.ZEMP_DEPENDENT_DTD,
+                [oConfig.ZNUM_RANGE]: oConfig.ZNUM_RANGE_DTD
+            };
+            let sNavigation = oEvent.getSource().getId().split("--").pop();
 
-            if (sNavigation === sEmpMaster || sNavigation === sEmpDep || sNavigation === sNumRange) {
+            if (mDtdTables[sNavigation]) {
                 try {
-                    const oData = await oCtx.requestObject();
-                    if (sNavigation === sEmpMaster) {
-                        var sTable = oData.operationHidden === false && sNavigation === sEmpMaster ? sEmpMasterDTD : sNavigation;
-                    } else if (sNavigation === sEmpDep) {
-                        sTable = oData.operationHidden === false && sNavigation === sEmpDep ? sEmpDepDTD : sNavigation;
-                    } else if (sNavigation === sNumRange) {
-                        sTable = oData.operationHidden === false && sNavigation === sNumRange ? sNumRangeDTD : sNavigation;
+                    const oData = await this.getView().getModel().bindContext("/FeatureControl").requestObject();
+                    if (oData.operationHidden === false) {
+                        sNavigation = mDtdTables[sNavigation];
                     }
-                    sNavigation = sTable;
-                } catch (e) {
-                    new MessageToast.show("Error");
+                } catch (oError) {
+                    MessageToast.show(oError.message || Utility.getText("dialog_claiminput_claimid", []));
                 }
             }
-            sNavigation = sNavigation.includes(sBudget) ? sBudget : sNavigation;
-            var oRouter = this.getOwnerComponent().getRouter();
-            oRouter.navTo(sNavigation);
+            if (sNavigation.includes(oConfig.ZBUDGET)) {
+                sNavigation = oConfig.ZBUDGET;
+            }
+            this.getOwnerComponent().getRouter().navTo(sNavigation);
         },
 
+        /**
+         * Switches to object mode and shows the claim type items of the pressed header row.
+         * The items fragment is loaded once and re-bound on every navigation.
+         * @param {sap.ui.base.Event} oEvent Press event of the header table row
+         * @returns {Promise<void>}
+         */
         onNavigate: async function (oEvent) {
             const oContext = oEvent.getSource().getBindingContext();
-            const oData = oContext.getObject();
 
-            const oConfigModel = this.getView().getModel("config");
-            oConfigModel.setProperty("/selectedHeader", oData);
-            oConfigModel.setProperty("/mode", "object");
-            this.getView().getModel("view").setData({
-                hasSelection: false
-            });
+            this.getView().getModel("config").setProperty("/mode", "object");
+            this.getView().getModel("view").setProperty("/hasSelection", false);
 
             if (!this._oItemsFragment) {
-                this._oItemsFragment = await sap.ui.core.Fragment.load({
+                this._oItemsFragment = await Fragment.load({
                     id: this.createId("ClaimItems"),
                     name: "claima.fragment.configtableitem",
                     controller: this
@@ -122,602 +134,726 @@ sap.ui.define([
             this._oItemsFragment.setBindingContext(oContext);
         },
 
+        /**
+         * Resets the page to list mode and removes the items fragment from the object container.
+         * @private
+         */
         _onListRouteMatched: function () {
-            const oConfig = this.getView().getModel("config");
-            oConfig.setProperty("/mode", "list");
-            oConfig.setProperty("/selectedHeader", null);
-
-            const oObjectContainer = this.byId("objectContainer");
-            if (oObjectContainer) {
-                oObjectContainer.removeAllItems();
-            }
+            this.getView().getModel("config").setProperty("/mode", "list");
+            this.byId("objectContainer")?.removeAllItems();
         },
 
+        /**
+         * Tracks whether a row is selected so Edit/Copy/Delete can be enabled.
+         * @param {sap.ui.base.Event} oEvent Selection change event of the table
+         */
         onSelectionChange: function (oEvent) {
-            var oTable = oEvent.getSource();
-            var oSelected = oTable.getSelectedItem();
-
-            var bHasSelection = !!oSelected;
-            var sPath = bHasSelection ? oSelected.getBindingContext().getPath() : null;
-
-            this.getView().getModel("view").setData({
-                hasSelection: bHasSelection,
-                selectedContextPath: sPath
-            }, true);
+            const bHasSelection = !!oEvent.getSource().getSelectedItem();
+            this.getView().getModel("view").setProperty("/hasSelection", bHasSelection);
         },
 
+        /**
+         * Opens the dialog for creating a new header or item record.
+         * @param {sap.ui.base.Event} oEvent Press event of the header or item Create button
+         */
         onCreate: function (oEvent) {
-            const oNewEntry = {};
-            const { oVBox, sPath, oSelected, oModel } = this._getDetails(oEvent);
-            var sNewPath = sPath.includes('Items') ? this._oItemsFragment?.getBindingContext().getPath() + "/Items" : sPath;
+            const oDetails = this._getDetails(oEvent);
+            const sListPath = this._getListPath(oDetails.sPath);
 
-            const sMetaPath = sPath.includes('Items') ? '/ZCLAIM_TYPE/Items' : sPath;
-            const oEntityType = oModel.getMetaModel().getContext(sMetaPath).getObject();
-            const sEntityType = oEntityType.$Type;
-            const oDataType = oModel.getMetaModel().getContext(`/${sEntityType}`).getObject();
-
-            var oDialog = new Dialog({
-                title: `New Object`,
-                contentWidth: "15%",
-                horizontalScrolling: false,
-                beginButton: new Button({
-                    text: "Create",
-                    press: function () {
-                        var oInputs = oVBox.getItems();
-                        if (!this._validateInputs(oVBox, oDataType)) {
-                            MessageToast.show(Utility.getText("msg_required_details"));
-                            return;
-                        }
-
-                        for (let i = 1; i < oInputs.length; i += 2) {
-                            const oControl = oInputs[i];
-
-                            var sFieldName = oControl.getName();
-                            var sNewInput;
-                            if (oControl.isA("sap.m.Select")) {
-                                sNewInput = oControl.getSelectedKey() === '' ? null :
-                                    oControl.getSelectedKey() === 'false' ? false :
-                                        oControl.getSelectedKey() === 'true' ? true :
-                                            oControl.getSelectedKey() === 'none' ? null :
-                                            oControl.getSelectedKey();
-                            } else {
-                                sNewInput = oControl.getValue() === '' ? null : oControl.getValue();
-                            }
-                            oNewEntry[sFieldName] = sNewInput;
-                        }
-                        oNewEntry["IsActiveEntity"] = true;
-
-                        if (oNewEntry["END_DATE"] < oNewEntry["START_DATE"]) {
-                            MessageToast.show(Utility.getText("endBeforeStart"));
-                        } else {
-
-                            var oListBinding = oModel.bindList(sNewPath),
-                                oContext = oListBinding.create(oNewEntry);
-
-                            MessageToast.show(Utility.getText("msg_record_created"));
-                            oModel.refresh();
-                            oDialog.close();
-                        }
-                    }.bind(this)
-                }),
-                endButton: new Button({
-                    text: "Cancel",
-                    press: function () { oDialog.close(); }
-                }),
-                afterClose: function () { oDialog.destroy(); }
-            });
-            oDialog.addContent(oVBox);
-            oDialog.open();
+            this._openFormDialog(Utility.getText("title_new_object"), Utility.getText("create"), oDetails, "msg_record_created", (oEntry) =>
+                this._createEntry(oDetails.oModel.bindList(sListPath), { ...oEntry, IsActiveEntity: true })
+            );
         },
 
+        /**
+         * Asks for confirmation and deletes all selected rows of the header or item table.
+         * @param {sap.ui.base.Event} oEvent Press event of the header or item Delete button
+         */
         onDelete: function (oEvent) {
-            const sSource = oEvent.getSource().getId(),
-                sTableId = sSource?.includes("Header") ? "claimTable" : "ClaimItems--claimitemTable",
-                oTable = this.byId(sTableId),
-                aSelectedItems = oTable.getSelectedItems();
+            const oTable = this.byId(this._getTableId(oEvent.getSource().getId()));
+            const aContexts = oTable.getSelectedItems().map((oItem) => oItem.getBindingContext());
 
-            if (!aSelectedItems.length) {
+            if (!aContexts.length) {
                 MessageToast.show(Utility.getText("msg_select_at_least_one"));
                 return;
             }
 
-            const aContexts = aSelectedItems.map(item =>
-                item.getBindingContext()
-            );
+            MessageBox.confirm(Utility.getText("msg_zclaim_delete_record"), {
+                icon: MessageBox.Icon.WARNING,
+                title: Utility.getText("req_b_delete"),
+                actions: [MessageBox.Action.DELETE, MessageBox.Action.CANCEL],
+                emphasizedAction: MessageBox.Action.DELETE,
+                onClose: async (sAction) => {
+                    if (sAction !== MessageBox.Action.DELETE) return;
 
-
-            MessageBox.confirm(
-                Utility.getText("msg_zclaim_delete_record"),
-                {
-                    icon: MessageBox.Icon.WARNING,
-                    title: Utility.getText("req_b_delete"),
-                    actions: [MessageBox.Action.DELETE, MessageBox.Action.CANCEL],
-                    emphasizedAction: MessageBox.Action.DELETE,
-                    onClose: async (sAction) => {
-                        if (sAction !== MessageBox.Action.DELETE) return;
-
-                        try {
-                            await Promise.all(
-                                aContexts.map(oContext => oContext.delete())
-                            );
-
-                            MessageToast.show(
-                                Utility.getText("msg_object_deleted")
-                            );
-
-                            oTable.removeSelections(true);
-
-                            this.getView()
-                                .getModel("view")
-                                .setProperty("/hasSelection", false);
-
-                        } catch (e) {
-                            MessageBox.error(
-                                e?.message || Utility.getText("msg_delete_fail")
-                            );
-                        }
+                    try {
+                        await Promise.all(aContexts.map((oContext) => oContext.delete()));
+                        MessageToast.show(Utility.getText("msg_object_deleted"));
+                        oTable.removeSelections(true);
+                        this.getView().getModel("view").setProperty("/hasSelection", false);
+                    } catch (oError) {
+                        MessageBox.error(oError?.message || Utility.getText("msg_delete_fail"));
                     }
                 }
+            });
+        },
+
+        /**
+         * Opens a Copy dialog pre-filled with the selected record's values and creates a new record from them.
+         * @param {sap.ui.base.Event} oEvent Press event of the header or item Copy button
+         */
+        onCopy: function (oEvent) {
+            const oDetails = this._getDetails(oEvent);
+            if (!oDetails) return;
+            const sListPath = this._getListPath(oDetails.sPath);
+
+            this._openFormDialog("title_copy_record", "copy", oDetails, "msg_record_created", (oEntry) =>
+                this._createEntry(oDetails.oModel.bindList(sListPath), { ...oEntry, IsActiveEntity: true, HasDraftEntity: false })
             );
         },
 
-        onCopy: function (oEvent) {
-            const oNewEntry = {};
-            const oDetails = this._getDetails(oEvent);
-            if (!oDetails) return;
-            var { oVBox, sPath, oSelected, oModel } = oDetails;
-
-            const oEntityType = oModel.getMetaModel().getContext(sPath).getObject();
-            const sEntityType = oEntityType.$Type;
-            const oDataType = oModel.getMetaModel().getContext(`/${sEntityType}`).getObject();
-
-            const oDialog = new Dialog({
-                title: `Copy Record`,
-                contentWidth: "15%",
-                horizontalScrolling: false,
-                beginButton: new Button({
-                    text: "Copy",
-                    press: function () {
-                        var oInputs = oVBox.getItems();
-
-                        if (!this._validateInputs(oVBox, oDataType)) {
-                            MessageToast.show(Utility.getText("msg_required_details"));
-                            return;
-                        }
-
-                        for (let i = 1; i < oInputs.length; i += 2) {
-                            const oControl = oInputs[i];
-
-                            var sFieldName = oControl.getName();
-                            var sNewInput;
-                            if (oControl.isA("sap.m.Select")) {
-                                sNewInput = oControl.getSelectedKey() === '' ? null :
-                                    oControl.getSelectedKey() === 'false' ? false :
-                                        oControl.getSelectedKey() === 'true' ? true :
-                                            oControl.getSelectedKey() === 'none' ? null :
-                                                oControl.getSelectedKey();
-                            } else {
-                                sNewInput = oControl.getValue() === '' ? null : oControl.getValue();
-                            }
-                            oNewEntry[sFieldName] = sNewInput;
-                        }
-
-                        oNewEntry["IsActiveEntity"] = true;
-                        oNewEntry["HasDraftEntity"] = false;
-
-                        if (sPath.includes('Items')) {
-                            var oHeader = this._oItemsFragment?.getBindingContext();
-                            const sItemsPath = oHeader.getPath() + "/Items";
-                            sPath = sItemsPath;
-                        }
-                        if (oNewEntry["END_DATE"] < oNewEntry["START_DATE"]) {
-                            MessageToast.show(Utility.getText("endBeforeStart"));
-                        } else {
-                            var oListBinding = oModel.bindList(sPath),
-                                oContext = oListBinding.create(oNewEntry);
-
-                            oModel.refresh();
-                            MessageToast.show(Utility.getText("msg_record_created"));
-                            oDialog.close();
-                            oListBinding.refresh(true);
-                        }
-                    }.bind(this)
-                }),
-                endButton: new Button({
-                    text: "Cancel",
-                    press: function () { oDialog.close(); }
-                }),
-                afterClose: function () { oDialog.destroy(); }
-            });
-            oDialog.addContent(oVBox);
-            oDialog.open();
-        },
-
+        /**
+         * Opens the edit dialog for the selected record. Non-key changes are patched in place;
+         * if a key field changes, the record is recreated and the old one deleted afterwards.
+         * @param {sap.ui.base.Event} oEvent Press event of the header or item Edit button
+         */
         onEdit: function (oEvent) {
             const oDetails = this._getDetails(oEvent);
             if (!oDetails) return;
-            const { oVBox, sPath, oSelected, oModel } = oDetails;
+            const { oVBox, sPath, oSelected, oModel, oDataType } = oDetails;
             const oContext = oSelected.getBindingContext();
-
-            const oEntityType = oModel.getMetaModel().getContext(sPath).getObject();
-            const sEntityType = oEntityType.$Type;
-            const oDataType = oModel.getMetaModel().getContext(`/${sEntityType}`).getObject();
-            const aKeyFields = oDataType.$Key || [];
             const oOriginalData = { ...oContext.getObject() };
+            const aKeyFields = oDataType.$Key || [];
 
-            const oNewData = { ...oOriginalData };
-            let bKeyChanged = false;
+            this._openFormDialog("title_edit_record", "edit", oDetails, "msg_record_updated", async (oEntry) => {
+                const bKeyChanged = aKeyFields.some((sKey) => sKey in oEntry && oEntry[sKey] !== oOriginalData[sKey]);
 
+                if (!bKeyChanged) {
+                    await Promise.all(Object.entries(oEntry).map(([sField, vValue]) => oContext.setProperty(sField, vValue)));
+                    return;
+                }
+
+                // Keys can't be patched: recreate the record and only delete the old one once the create succeeded
+                const oNewData = { ...oOriginalData, ...oEntry };
+                // Approver details are derived by the backend; never send them
+                this._getFieldControls(oVBox).filter((c) => c.data("computed")).forEach((c) => delete oNewData[c.getName()]);
+
+                await this._createEntry(oModel.bindList(this._getListPath(sPath)), oNewData);
+                await oContext.delete();
+            });
+        },
+
+        /**
+         * Opens a form dialog. On confirm it validates the inputs and that END_DATE isn't before START_DATE,
+         * then runs the submit callback. On success it shows the success toast, refreshes the model and
+         * closes; on failure it shows the error and stays open. The dialog is destroyed when closed.
+         * @param {string} sTitle Dialog title
+         * @param {string} sActionText Text of the confirm button
+         * @param {{oVBox: sap.m.VBox, oModel: sap.ui.model.odata.v4.ODataModel, oDataType: object}} oDetails Form details from {@link #_getDetails}
+         * @param {string} sSuccessKey i18n key of the success message
+         * @param {function(object): Promise<void>} fnSubmit Persists the entered values; a rejection keeps the dialog open
+         * @private
+         */
+        _openFormDialog: function (sTitle, sActionText, oDetails, sSuccessKey, fnSubmit) {
+            const { oVBox, oModel, oDataType } = oDetails;
 
             const oDialog = new Dialog({
-                title: `Edit Record`,
+                title: Utility.getText(sTitle, []),
                 contentWidth: "15%",
                 horizontalScrolling: false,
+                content: [oVBox],
                 beginButton: new Button({
-                    text: "Edit",
-                    press: async function () {
-                        let dStart = null;
-                        let dEnd = null;
-                        var oInputs = oVBox.getItems();
-
+                    text: Utility.getText(sActionText, []),
+                    press: async () => {
                         if (!this._validateInputs(oVBox, oDataType)) {
-                            MessageToast.show(Utility.getText("msg_required_details"));
+                            MessageToast.show(Utility.getText("msg_required_details",[]));
                             return;
                         }
 
-                        for (let i = 1; i < oInputs.length; i += 2) {
-                            const oControl = oInputs[i];
-                            const sFieldName = oControl.getName();
-                            var sNewInput;
-                            if (oControl.isA("sap.m.Select")) {
-                                sNewInput = oControl.getSelectedKey() === '' ? null :
-                                    oControl.getSelectedKey() === 'false' ? false :
-                                        oControl.getSelectedKey() === 'true' ? true :
-                                            oControl.getSelectedKey() === 'none' ? null :
-                                            oControl.getSelectedKey();
-                            } else {
-                                sNewInput = oControl.getValue() === '' ? null : oControl.getValue();
-                            }
-
-                            oNewData[sFieldName] = sNewInput;
-
-                            if (sFieldName === 'START_DATE') dStart = new Date(sNewInput);
-                            if (sFieldName === 'END_DATE') dEnd = new Date(sNewInput);
-
-                            if (
-                                aKeyFields.includes(sFieldName) &&
-                                oOriginalData[sFieldName] !== sNewInput
-                            ) {
-                                bKeyChanged = true;
-                            }
+                        const oEntry = this._readInputs(oVBox);
+                        if (oEntry.START_DATE && oEntry.END_DATE && oEntry.END_DATE < oEntry.START_DATE) {
+                            MessageToast.show(Utility.getText("endBeforeStart", []));
+                            return;
                         }
 
-                        if (dEnd < dStart) {
-                            MessageToast.show(Utility.getText("endBeforeStart"));
-                        } else {
-                            if (bKeyChanged) {
-                                let oListBinding;
-
-                                if (sPath.includes('Items')) {
-                                    const oHeaderContext = this._oItemsFragment?.getBindingContext();
-                                    oListBinding = oModel.bindList("Items", oHeaderContext);
-                                } else {
-                                    oListBinding = oModel.bindList(sPath);
-                                }
-                                await oListBinding.create(oNewData);
-                                await oContext.delete();
-
-                            } else {
-                                for (let i = 1; i < oInputs.length; i += 2) {
-                                    const oControl = oInputs[i];
-
-                                    var sFieldName = oControl.getName();
-                                    var sNewInput;
-                                    if (oControl.isA("sap.m.Select")) {
-                                        sNewInput = oControl.getSelectedKey() === '' ? null :
-                                            oControl.getSelectedKey() === 'false' ? false :
-                                                oControl.getSelectedKey() === 'true' ? true :
-                                                    oControl.getSelectedKey() === 'none' ? null :
-                                                    oControl.getSelectedKey();
-                                    } else {
-                                        sNewInput = oControl.getValue() === '' ? null : oControl.getValue();
-                                    }
-
-                                    oContext.setProperty(sFieldName, sNewInput);
-                                }
-                            }
-                            MessageToast.show(Utility.getText("msg_record_updated"));
+                        oDialog.setBusy(true);
+                        try {
+                            await fnSubmit(oEntry);
+                            MessageToast.show(Utility.getText(sSuccessKey, []));
                             oModel.refresh();
                             oDialog.close();
+                        } catch (oError) {
+                            MessageBox.error(oError?.message || Utility.getText("msg_save_fail"));
+                        } finally {
+                            oDialog.setBusy(false);
                         }
-                    }.bind(this)
+                    }
                 }),
                 endButton: new Button({
-                    text: "Cancel",
-                    press: function () { oDialog.close(); }
+                    text: Utility.getText("cancel"),
+                    press: () => oDialog.close()
                 }),
-                afterClose: function () { oDialog.destroy(); }
+                afterClose: () => oDialog.destroy()
             });
-
-            oDialog.addContent(oVBox);
+            this.getView().addDependent(oDialog);
             oDialog.open();
         },
 
+        /**
+         * Creates an entity and waits until the backend has confirmed it.
+         * If the create fails, the transient entry is discarded.
+         * @param {sap.ui.model.odata.v4.ODataListBinding} oListBinding List binding to create the entity in
+         * @param {object} oData Initial entity data
+         * @returns {Promise<void>} Rejects with the backend error if the create fails
+         * @private
+         */
+        _createEntry: async function (oListBinding, oData) {
+            const oContext = oListBinding.create(oData);
+            try {
+                await oContext.created();
+            } catch (oError) {
+                // Discard the failed transient entry so it isn't resent with the next batch
+                oContext.delete().catch(() => {});
+                throw oError;
+            }
+        },
+
+        /**
+         * Resolves the path to create records in; for items this is the Items navigation of the current header.
+         * @param {string} sPath Metadata path from {@link #_getDetails}
+         * @returns {string} Binding path for the list
+         * @private
+         */
+        _getListPath: function (sPath) {
+            return sPath === ITEMS_PATH ? this._oItemsFragment.getBindingContext().getPath() + "/Items" : sPath;
+        },
+
+        /**
+         * Returns the ID of the table a toolbar button belongs to.
+         * @param {string} sSourceId ID of the pressed button
+         * @returns {string} Header table ID if the button ID contains "Header", otherwise the item table ID
+         * @private
+         */
+        _getTableId: function (sSourceId) {
+            return sSourceId.includes("Header") ? HEADER_TABLE_ID : ITEM_TABLE_ID;
+        },
+
+        /**
+         * Returns the input controls of a form, skipping the labels.
+         * @param {sap.m.VBox} oVBox Form container
+         * @returns {sap.ui.core.Control[]} Input, DatePicker and Select controls
+         * @private
+         */
+        _getFieldControls: function (oVBox) {
+            return oVBox.getItems().filter((oControl) => !oControl.isA("sap.m.Label"));
+        },
+
+        /**
+         * Reads a control's value as it should be sent to the backend.
+         * Empty values and the select keys ""/"none" become null; "true"/"false" select keys become booleans.
+         * @param {sap.ui.core.Control} oControl Input, DatePicker or Select
+         * @returns {string|boolean|null} Normalized value
+         * @private
+         */
+        _getControlValue: function (oControl) {
+            if (oControl.isA("sap.m.Select")) {
+                const sKey = oControl.getSelectedKey();
+                if (sKey === "" || sKey === "none") return null;
+                if (sKey === "true") return true;
+                if (sKey === "false") return false;
+                return sKey;
+            }
+            const sValue = oControl.getValue();
+            return sValue === "" ? null : sValue;
+        },
+
+        /**
+         * Collects the values of all editable (non-computed) form fields.
+         * @param {sap.m.VBox} oVBox Form container
+         * @returns {Object<string, string|boolean|null>} Values keyed by field name
+         * @private
+         */
+        _readInputs: function (oVBox) {
+            const oEntry = {};
+            this._getFieldControls(oVBox)
+                .filter((oControl) => !oControl.data("computed"))
+                .forEach((oControl) => { oEntry[oControl.getName()] = this._getControlValue(oControl); });
+            return oEntry;
+        },
+
+        /**
+         * Flags empty mandatory fields, keeps unresolved value help lookups in error state
+         * and clears the error state of all other fields. Select and computed fields are skipped.
+         * @param {sap.m.VBox} oVBox Form container
+         * @param {object} oDataType Entity type metadata
+         * @returns {boolean} True if all fields are valid
+         * @private
+         */
         _validateInputs: function (oVBox, oDataType) {
             let bValid = true;
-            const oInputs = oVBox.getItems();
 
-            for (let i = 1; i < oInputs.length; i += 2) {
-                const oControl = oInputs[i];
-                const sFieldName = oControl.getName();
-                if (oControl.isA("sap.m.Select")) continue;
+            this._getFieldControls(oVBox).forEach((oControl) => {
+                if (oControl.isA("sap.m.Select") || oControl.data("computed")) return;
+
                 const sValue = oControl.getValue();
-                const bRequired = oDataType?.[sFieldName]?.$Nullable === false;
+                const bRequired = oDataType?.[oControl.getName()]?.$Nullable === false;
+                const bLookupError = oControl.data("valueList") && oControl.getValueState() === ValueState.Error;
 
-                if (bRequired && (!sValue || sValue.trim() === '')) {
-                    oControl.setValueState("Error");
+                if (bRequired && !sValue?.trim()) {
+                    oControl.setValueState(ValueState.Error);
                     oControl.setValueStateText(Utility.getText("msg_requiredfield"));
                     bValid = false;
+                } else if (bLookupError) {
+                    bValid = false; // keep the "not found" error from the lookup
                 } else {
-                    oControl.setValueState("None");
+                    oControl.setValueState(ValueState.None);
                 }
-            }
+            });
             return bValid;
         },
 
+        /**
+         * Builds the form for a create/copy/edit dialog from the entity's UI.LineItem annotation:
+         * DatePicker for date types, a ZREQUEST_TYPE Select for the REQUEST_TYPE field, a Yes/No Select
+         * for booleans, and an Input otherwise (with value help if annotated, read-only if computed).
+         * A button ID containing "Create" gives an empty form; otherwise exactly one row must be
+         * selected and its values are pre-filled.
+         * @param {sap.ui.base.Event} oEvent Press event of a Create/Copy/Edit button
+         * @returns {{oVBox: sap.m.VBox, sPath: string, oSelected: sap.m.ListItemBase|null,
+         *     oModel: sap.ui.model.odata.v4.ODataModel, oDataType: object}|null}
+         *     Form details, or null (after a warning) if not exactly one row is selected
+         * @private
+         */
         _getDetails: function (oEvent) {
-            const sSource = oEvent.getSource().getId(),
-                sTableId = sSource?.includes("Header") ? "claimTable" : "ClaimItems--claimitemTable",
-                oTable = this.byId(sTableId),
-                oModel = this.getView().getModel();
+            const sSource = oEvent.getSource().getId();
+            const oModel = this.getView().getModel();
+            const oMeta = oModel.getMetaModel();
+            let sPath;
+            let oSelected = null;
+            let oData = {};
 
-            if (sSource.includes('Create')) {
-                var sPath = sSource.includes('Header') ? "/ZCLAIM_TYPE" : '/ZCLAIM_TYPE/Items',
-                    oData = {},
-                    oSelected = null;
+            if (sSource.includes("Create")) {
+                sPath = sSource.includes("Header") ? HEADER_PATH : ITEMS_PATH;
             } else {
-                const aSelectedItems = oTable.getSelectedItems();
-
+                const aSelectedItems = this.byId(this._getTableId(sSource)).getSelectedItems();
                 if (aSelectedItems.length !== 1) {
                     MessageBox.warning(Utility.getText("msg_select_one"));
                     return null;
                 }
                 oSelected = aSelectedItems[0];
                 const oContext = oSelected.getBindingContext();
-
-                sPath = oContext.getBinding().sPath === "Items"
-                    ? "/ZCLAIM_TYPE/Items"
-                    : oContext.getBinding().sPath;
-
+                const sBindingPath = oContext.getBinding().getPath();
+                sPath = sBindingPath === "Items" ? ITEMS_PATH : sBindingPath;
                 oData = oContext.getObject();
             }
 
-            const oEntityType = oModel.getMetaModel().getContext(sPath).getObject(),
-                sEntityType = oEntityType.$Type,
-                oDataType = oModel.getMetaModel().getContext(`/${sEntityType}`).getObject(),
-                oLineItems = oModel.getMetaModel().getContext(`/${sEntityType}/@com.sap.vocabularies.UI.v1.LineItem`).getObject();
+            const sEntityType = oMeta.getObject(sPath).$Type;
+            const oDataType = oMeta.getObject(`/${sEntityType}`);
+            const aLineItems = oMeta.getObject(`/${sEntityType}/@com.sap.vocabularies.UI.v1.LineItem`);
 
-            const oVBox = new sap.m.VBox({
-                width: "70%",
-                fitContainer: true,
-            });
+            const oVBox = new VBox({ width: "70%", fitContainer: true });
             oVBox.addStyleClass("sapUiSmallMarginBeginEnd sapUiSmallMarginTopBottom");
 
-            oLineItems.forEach(function (item) {
-                const fieldName = item.Value.$Path;
-                const oFieldMeta = oDataType[fieldName];
-                const fieldType = oFieldMeta?.$Type;
+            aLineItems.forEach((oLineItem) => {
+                const sField = oLineItem.Value.$Path;
+                const sType = oDataType[sField]?.$Type;
+                const sPropPath = `${sPath}/${sField}`;
+                const bComputed = !!oMeta.getObject(`${sPropPath}@Org.OData.Core.V1.Computed`);
+                const oValueList = oMeta.getObject(`${sPropPath}@com.sap.vocabularies.Common.v1.ValueList`);
+                let oControl;
 
-                oVBox.addItem(new Label({
-                    text: item.Label,
-                    width: "100%",
-                    labelFor: fieldName,
-                    required: !!(oDataType[fieldName] && oDataType[fieldName].$Nullable === false)
-                }));
-                oVBox.addStyleClass("sapUiSmallMarginTopBottom");
-
-                let oInput;
-
-                if (fieldType?.includes("Edm.Date")) {
-                    oInput =
-                        new DatePicker({
-                            value: oData[fieldName] || null,
-                            name: fieldName,
-                            width: "130%",
-                            displayFormat: "dd MMM yyyy",
-                            valueFormat: "yyyy-MM-dd",
-                            enabled: true
-                        });
-                } else if (fieldName === Constants.EntitiesFields.REQUEST_TYPE) {
-
-                    oInput = new Select({
-                        name: fieldName,
+                if (sType?.includes("Edm.Date")) {
+                    oControl = new DatePicker({
+                        name: sField,
+                        value: oData[sField] || null,
+                        width: "130%",
+                        displayFormat: "dd MMM yyyy",
+                        valueFormat: "yyyy-MM-dd"
+                    });
+                } else if (sField === Constants.EntitiesFields.REQUEST_TYPE) {
+                    oControl = new Select({
+                        name: sField,
                         width: "130%",
                         forceSelection: false,
-                        selectedKey: oData[fieldName] || ""
+                        selectedKey: oData[sField] || ""
                     });
-
-                    // Explicitly set the OData model
-                    oInput.setModel(oModel);
-
-                    // Bind items AFTER model is set
-                    oInput.bindItems({
+                    oControl.bindItems({
                         path: Constants.Entities.ZREQUEST_TYPE,
-                        template: new ListItem({
-                            key: "{REQUEST_TYPE_ID}",
-                            text: "{REQUEST_TYPE_DESC}"
-                        }),
+                        template: new ListItem({ key: "{REQUEST_TYPE_ID}", text: "{REQUEST_TYPE_DESC}" }),
                         templateShareable: false
                     });
-                } else if (fieldType?.includes("Edm.Boolean")) {
-
-                    oInput = new Select({
-                        name: fieldName,
+                } else if (sType?.includes("Edm.Boolean")) {
+                    oControl = new Select({
+                        name: sField,
                         width: "130%",
-                        selectedKey: oData[fieldName] === true  ? "true"  :
-                                     oData[fieldName] === false ? "false" :
-                                     "",
+                        selectedKey: oData[sField] === true ? "true" : oData[sField] === false ? "false" : "",
                         items: [
                             new ListItem({ key: "", text: Utility.getText("none") }),
-                            new ListItem({ key: false, text: Utility.getText("no") }),
-                            new ListItem({ key: true, text: Utility.getText("yes") })
+                            new ListItem({ key: "false", text: Utility.getText("no") }),
+                            new ListItem({ key: "true", text: Utility.getText("yes") })
                         ]
                     });
                 } else {
-                    oInput = new Input({
-                        value: oData[fieldName]?.toString() || "",
-                        name: fieldName,
+                    oControl = new Input({
+                        name: sField,
+                        value: oData[sField]?.toString() || "",
                         width: "130%",
-                        enabled: true
+                        editable: !bComputed,
+                        showValueHelp: !!oValueList,
+                        showSuggestion: !!oValueList,
+                        filterSuggests: false
                     });
+                    oControl.data("computed", bComputed);
+
+                    if (oValueList) {
+                        const oVL = this._parseValueList(oValueList);
+                        oControl.data("valueList", oVL);
+                        oControl.attachValueHelpRequest(this.onValueListRequest, this);
+                        oControl.attachChange(this.onValueListChange, this);
+                        oControl.attachSuggest(this.onValueListSuggest, this);
+                        oControl.attachSuggestionItemSelected(this.onValueListSuggestionSelected, this);
+                        oControl.bindAggregation("suggestionItems", {
+                            path: oVL.collection,
+                            parameters: { $select: oVL.select.join(",") },
+                            filters: [
+                                new Filter(oVL.keyProp, FilterOperator.NE, null),
+                                new Filter(oVL.keyProp, FilterOperator.NE, "")
+                            ],
+                            sorter: new Sorter(oVL.keyProp),
+                            length: 20,
+                            // Loaded on the first keystroke instead of when the dialog opens
+                            suspended: true,
+                            template: new ListItem({
+                                key: `{${oVL.keyProp}}`,
+                                text: `{${oVL.keyProp}}`,
+                                additionalText: oVL.outs.map((o) => `{${o.remote}}`).join(" · ")
+                            }),
+                            templateShareable: false
+                        });
+                    }
                 }
-                oVBox.addItem(oInput);
+
+                oVBox.addItem(new Label({
+                    text: oLineItem.Label,
+                    width: "100%",
+                    labelFor: oControl,
+                    required: !bComputed && oDataType[sField]?.$Nullable === false
+                }));
+                oVBox.addItem(oControl);
             });
-            return { oVBox, sPath, oSelected, oModel };
+
+            return { oVBox, sPath, oSelected, oModel, oDataType };
         },
 
+        /**
+         * Goes from the object view back to the list (clearing the header table selection),
+         * or from the list back to the Dashboard.
+         */
         onClickBack: function () {
-            var oRouter = this.getOwnerComponent().getRouter();
-            oRouter.navTo("Dashboard");
+            const oConfigModel = this.getView().getModel("config");
+
+            // Object page -> back to list
+            if (oConfigModel.getProperty("/mode") === "object") {
+                oConfigModel.setProperty("/mode", "list");
+
+                // Reset table selection so Edit/Copy/Delete stay in sync
+                this.byId(HEADER_TABLE_ID).removeSelections(true);
+                this.getView().getModel("view").setProperty("/hasSelection", false);
+                return;
+            }
+
+            // List page -> Dashboard
+            this.getOwnerComponent().getRouter().navTo("Dashboard");
         },
 
+        /**
+         * Opens the sort/filter dialog of the header table.
+         */
         onOpenViewSettings: function () {
             this.byId("viewSettingsDialog").open();
         },
 
+        /**
+         * Opens the sort/filter dialog of the item table.
+         */
         onOpenViewItemSettings: function () {
             this.byId("viewSettingsDialogItem").open();
         },
 
+        /**
+         * Clears sorting and filtering of the table that belongs to the view settings dialog.
+         * @param {sap.ui.base.Event} oEvent Reset event of the view settings dialog
+         */
         onResetViewSettings: function (oEvent) {
-            var oSource = oEvent.getSource();
-            var sDialogId = oSource.getId();
-
-            var oTable;
-            if (sDialogId.includes("viewSettingsDialogItem")) {
-                oTable = this.byId("ClaimItems--claimitemTable");
-            } else {
-                oTable = this.byId("claimTable");
-            }
-
-            var oBinding = oTable.getBinding("items");
+            const oBinding = this._getSettingsTable(oEvent).oTable.getBinding("items");
             oBinding.sort(null);
             oBinding.filter([], "Application");
         },
 
-        onExportToExcel: function (oEvent) {
-            var oItemTable = this.byId("ClaimItems--claimitemTable");
-            var oMainTable = this.byId("claimTable");
+        /**
+         * Exports the item table in object mode, otherwise the header table, to Excel.
+         */
+        onExportToExcel: function () {
+            const bIsItems = this.getView().getModel("config").getProperty("/mode") === "object";
+            const oTable = this.byId(bIsItems ? ITEM_TABLE_ID : HEADER_TABLE_ID);
 
-            var bIsItems = !!(oItemTable && oItemTable.getBinding("items"));
-
-            var oTable = bIsItems ? oItemTable : oMainTable;
-            var oBinding = oTable.getBinding("items") || oTable.getBinding("rows");
-
-            if (!oBinding) {
+            if (!oTable?.getBinding("items")) {
                 MessageToast.show(Utility.getText("msg_export_no_data"));
                 return;
             }
             const EdmType = ExcelExport.EdmType;
+            const fnCol = (sLabelKey, sProperty, sType = EdmType.String) =>
+                ({ label: Utility.getText(sLabelKey), property: sProperty, type: sType });
 
-            var aColumns = bIsItems ? [
-                { label: Utility.getText("claimtypeitemid"), property: "CLAIM_TYPE_ITEM_ID", type: EdmType.String },
-                { label: Utility.getText("itemdesc"), property: "CLAIM_TYPE_ITEM_DESC", type: EdmType.String },
-                { label: Utility.getText("categoryid"), property: "CATEGORY_ID", type: EdmType.String },
-                { label: Utility.getText("materialcode"), property: "MATERIAL_CODE", type: EdmType.String },
-                { label: Utility.getText("claim_risk"), property: "RISK", type: EdmType.String },
-                { label: Utility.getText("claim_subtyp"), property: "SUBMISSION_TYPE", type: EdmType.String },
-                { label: Utility.getText("claim_grp"), property: "IND_OR_GROUP", type: EdmType.String },
-                { label: Utility.getText("claim_freq"), property: "FREQUENCY", type: EdmType.Integer },
-                { label: Utility.getText("claim_period"), property: "PERIOD", type: EdmType.Integer },
-                { label: Utility.getText("claim_period_unit"), property: "PERIOD UNIT", type: EdmType.String },
-                { label: Utility.getText("claim_startdate"), property: "START_DATE", type: EdmType.Date },
-                { label: Utility.getText("claim_enddate"), property: "END_DATE", type: EdmType.Date },
-                { label: Utility.getText("claim_status"), property: "STATUS", type: EdmType.String }
+            const aColumns = bIsItems ? [
+                fnCol("claimtypeitemid", "CLAIM_TYPE_ITEM_ID"),
+                fnCol("itemdesc", "CLAIM_TYPE_ITEM_DESC"),
+                fnCol("categoryid", "CATEGORY_ID"),
+                fnCol("materialcode", "MATERIAL_CODE"),
+                fnCol("claim_risk", "RISK"),
+                fnCol("claim_subtyp", "SUBMISSION_TYPE"),
+                fnCol("claim_grp", "IND_OR_GROUP"),
+                fnCol("claim_freq", "FREQUENCY", EdmType.Integer),
+                fnCol("claim_period", "PERIOD", EdmType.Integer),
+                fnCol("claim_period_unit", "PERIOD_UNIT"),
+                fnCol("claim_startdate", "START_DATE", EdmType.Date),
+                fnCol("claim_enddate", "END_DATE", EdmType.Date),
+                fnCol("claim_status", "STATUS")
             ] : [
-                { label: Utility.getText("claimtypeid"), property: "CLAIM_TYPE_ID", type: EdmType.String },
-                { label: Utility.getText("claimtypedesc"), property: "CLAIM_TYPE_DESC", type: EdmType.String },
-                { label: Utility.getText("glacct"), property: "GL_ACCOUNT", type: EdmType.String },
-                { label: Utility.getText("claimcc"), property: "COST_CENTER", type: EdmType.String },
-                { label: Utility.getText("req_rtype"), property: "REQUEST_TYPE", type: EdmType.String },
-                { label: Utility.getText("claim_grp"), property: "IND_OR_GROUP", type: EdmType.String },
-                { label: Utility.getText("claim_projectclaim"), property: "PROJECT_CLAIM", type: EdmType.String },
-                { label: Utility.getText("claim_startdate"), property: "START_DATE", type: EdmType.Date },
-                { label: Utility.getText("claim_enddate"), property: "END_DATE", type: EdmType.Date },
-                { label: Utility.getText("claim_status"), property: "STATUS", type: EdmType.String }
+                fnCol("claimtypeid", "CLAIM_TYPE_ID"),
+                fnCol("claimtypedesc", "CLAIM_TYPE_DESC"),
+                fnCol("glacct", "GL_ACCOUNT"),
+                fnCol("claimcc", "COST_CENTER"),
+                fnCol("req_rtype", "REQUEST_TYPE"),
+                fnCol("claim_grp", "IND_OR_GROUP"),
+                fnCol("claim_projectclaim", "PROJECT_CLAIM"),
+                fnCol("claim_startdate", "START_DATE", EdmType.Date),
+                fnCol("claim_enddate", "END_DATE", EdmType.Date),
+                fnCol("claim_status", "STATUS")
             ];
 
-            ExcelExport.exportToExcel(
-                oTable,
-                aColumns,
-                bIsItems ? "ClaimTypeItems_Export.xlsx" : "ClaimType_Export.xlsx"
-            );
-
+            ExcelExport.exportToExcel(oTable, aColumns, bIsItems ? "ClaimTypeItems_Export.xlsx" : "ClaimType_Export.xlsx");
         },
 
+        /**
+         * Applies the chosen sorting and the "contains" filters from the view settings dialog.
+         * @param {sap.ui.base.Event} oEvent Confirm event of the view settings dialog
+         */
         onConfirmViewSettings: function (oEvent) {
-            var oSource = oEvent.getSource();
-            var sDialogId = oSource.getId();
+            const { oTable, bIsItems } = this._getSettingsTable(oEvent);
+            const oBinding = oTable.getBinding("items");
+            const oSortItem = oEvent.getParameter("sortItem");
 
-            var oTable;
-            if (sDialogId.includes("viewSettingsDialogItem")) {
-                oTable = this.byId("ClaimItems--claimitemTable");
-            } else {
-                oTable = this.byId("claimTable");
-            }
+            oBinding.sort(oSortItem ? new Sorter(oSortItem.getKey(), oEvent.getParameter("sortDescending")) : null);
 
-            var oBinding = oTable.getBinding("items") || oTable.getBinding("rows");
-            var mParams = oEvent.getParameters();
-
-            // Sort
-            var oSorter;
-            if (mParams.sortItem) {
-                oSorter = new Sorter(mParams.sortItem.getKey(), mParams.sortDescending);
-            }
-            oBinding.sort(oSorter);
-
-            // Filter
-            var aFilters = [];
-            var aHeaderFilter = [
-                { id: "filterClaimTypeId", property: "CLAIM_TYPE_ID" },
-                { id: "filterClaimTypeDesc", property: "CLAIM_TYPE_DESC" },
-                { id: "filterGlAccount", property: "GL_ACCOUNT" },
-                { id: "filterCostcenter", property: "COST_CENTER" },
-                { id: "filterRequestType", property: "REQUEST_TYPE" },
-                { id: "filterIndOrGroup", property: "IND_OR_GROUP" },
-                { id: "filterProjectClaim", property: "PROJECT_CLAIM" },
-                { id: "filterStartDate", property: "START DATE" },
-                { id: "filterEndDate", property: "END DATE" },
-                { id: "filterStatus", property: "STATUS" }
-            ];
-
-            var aItemFilters = [
-                { id: "filterClaimTypeItemId", property: "CLAIM_TYPE_ITEM_ID" },
-                { id: "filterClaimTypeItemDesc", property: "CLAIM_TYPE_ITEM_DESC" },
-                { id: "filterCategoryId", property: "CATEGORY_ID" },
-                { id: "filterMaterialCode", property: "MATERIAL_CODE" },
-                { id: "filterRisk", property: "RISK" },
-                { id: "filterSubmittedType", property: "SUBMISSION_TYPE" },
-                { id: "filterClaimGrp", property: "IND_OR_GROUP" },
-                { id: "filterClaimFreq", property: "FREQUENCY" },
-                { id: "filterClaimPeriod", property: "PERIOD" },
-                { id: "filterClaimPeriodUnit", property: "PERIOD UNIT" },
-                { id: "filterItemStartDate", property: "START_DATE" },
-                { id: "filterItemEndDate", property: "END_DATE" },
-                { id: "filterItemStatus", property: "STATUS" },
-            ];
-
-            var aMainFilters = oBinding.sPath === "Items" ? aItemFilters : aHeaderFilter;
-
-            aMainFilters.forEach(function (oItem) {
-                var oInput = this.byId(oItem.id);
-                var sValue = oInput && oInput.getValue();
-                if (sValue) {
-                    aFilters.push(new Filter(oItem.property, FilterOperator.Contains, sValue));
-                }
-            }.bind(this));
+            const aFilters = (bIsItems ? ITEM_FILTERS : HEADER_FILTERS)
+                .map(({ id, property }) => ({ property, sValue: this.byId(id)?.getValue() }))
+                .filter(({ sValue }) => sValue)
+                .map(({ property, sValue }) => new Filter(property, FilterOperator.Contains, sValue));
 
             oBinding.filter(aFilters, "Application");
         },
+
+        /**
+         * Returns the table that belongs to a view settings dialog.
+         * @param {sap.ui.base.Event} oEvent Event fired by the view settings dialog
+         * @returns {{oTable: sap.m.Table, bIsItems: boolean}} Table and whether it is the item table
+         * @private
+         */
+        _getSettingsTable: function (oEvent) {
+            const bIsItems = oEvent.getSource().getId().includes(ITEM_SETTINGS_DIALOG_ID);
+            return { oTable: this.byId(bIsItems ? ITEM_TABLE_ID : HEADER_TABLE_ID), bIsItems };
+        },
+
+        /* ---------------------------------------------------------------- */
+        /* Generic Common.ValueList support (annotation-driven)              */
+        /* ---------------------------------------------------------------- */
+        /**
+         * Converts a Common.ValueList annotation into the settings used by the value help.
+         * The key property is taken from the InOut parameter.
+         * @param {object} oVL Common.ValueList annotation
+         * @returns {{label: string, collection: string, keyProp: string,
+         *     outs: Array<{local: string, remote: string}>, select: string[]}}
+         *     Dialog title, entity set path, key property, Out parameter mappings and properties to select
+         * @private
+         */
+        _parseValueList: function (oVL) {
+            const NS = "com.sap.vocabularies.Common.v1.";
+            const aParams = oVL.Parameters || [];
+            const oKey = aParams.find((p) => p.$Type === NS + "ValueListParameterInOut");
+
+            return {
+                label: oVL.Label,
+                collection: "/" + oVL.CollectionPath,
+                keyProp: oKey.ValueListProperty,
+                outs: aParams
+                    .filter((p) => p.$Type === NS + "ValueListParameterOut")
+                    .map((p) => ({ local: p.LocalDataProperty.$PropertyPath, remote: p.ValueListProperty })),
+                select: aParams.map((p) => p.ValueListProperty)
+            };
+        },
+
+        /**
+         * Opens a searchable value help dialog for an input with a value list, listing entries with
+         * a non-empty key sorted by key. Choosing an entry sets the key and fills the mapped Out fields.
+         * @param {sap.ui.base.Event} oEvent Value help request event of the input
+         */
+        onValueListRequest: function (oEvent) {
+            const oInput = oEvent.getSource();
+            const oVL = oInput.data("valueList");
+
+            const oDialog = new SelectDialog({
+                title: oVL.label,
+                growing: true,
+                growingThreshold: 50,
+                search: (e) => this._onValueListSearch(e, oVL),
+                liveChange: (e) => this._onValueListSearch(e, oVL),
+                confirm: (e) => {
+                    const oItem = e.getParameter("selectedItem");
+                    if (oItem) {
+                        const oRow = oItem.getBindingContext().getObject();
+                        oInput.setValue(oRow[oVL.keyProp]);
+                        oInput.setValueState(ValueState.None);
+                        this._fillOutFields(oInput.getParent(), oVL, oRow);
+                    }
+                    oDialog.destroy();
+                },
+                cancel: () => oDialog.destroy()
+            });
+            this.getView().addDependent(oDialog);
+
+            oDialog.bindAggregation("items", {
+                path: oVL.collection,
+                parameters: { $select: oVL.select.join(",") },
+                filters: [
+                    new Filter(oVL.keyProp, FilterOperator.NE, null),
+                    new Filter(oVL.keyProp, FilterOperator.NE, "")
+                ],
+                sorter: new Sorter(oVL.keyProp),
+                template: new StandardListItem({
+                    title: `{${oVL.keyProp}}`,
+                    description: oVL.outs.map((o) => `{${o.remote}}`).join(" · ")
+                }),
+                templateShareable: false
+            });
+            oDialog.open("");
+        },
+
+        /**
+         * Filters the value help list: case-insensitive "contains" across all value list properties.
+         * @param {sap.ui.base.Event} oEvent Search or liveChange event of the SelectDialog
+         * @param {object} oVL Parsed value list from {@link #_parseValueList}
+         * @private
+         */
+        _onValueListSearch: function (oEvent, oVL) {
+            const sValue = (oEvent.getParameter("value") || "").trim();
+            oEvent.getSource().getBinding("items").filter(this._getValueListSearchFilters(oVL, sValue));
+        },
+
+        /**
+         * Builds a case-insensitive "contains" filter across all value list properties.
+         * @param {object} oVL Parsed value list from {@link #_parseValueList}
+         * @param {string} sValue Search text
+         * @returns {sap.ui.model.Filter[]} One OR-filter, or an empty array if there is no search text
+         * @private
+         */
+        _getValueListSearchFilters: function (oVL, sValue) {
+            return sValue ? [new Filter({
+                filters: oVL.select.map((sPath) => new Filter({
+                    path: sPath,
+                    operator: FilterOperator.Contains,
+                    value1: sValue,
+                    caseSensitive: false
+                })),
+                and: false
+            })] : [];
+        },
+
+        /**
+         * Refreshes the input's suggestion list with value list entries matching the typed text.
+         * @param {sap.ui.base.Event} oEvent Suggest event of the input
+         */
+        onValueListSuggest: function (oEvent) {
+            const oInput = oEvent.getSource();
+            const sValue = (oEvent.getParameter("suggestValue") || "").trim();
+            const oBinding = oInput.getBinding("suggestionItems");
+
+            oBinding.filter(this._getValueListSearchFilters(oInput.data("valueList"), sValue));
+            if (oBinding.isSuspended()) {
+                oBinding.resume();
+            }
+        },
+
+        /**
+         * Sets the key of the chosen suggestion and fills the mapped Out fields.
+         * @param {sap.ui.base.Event} oEvent Suggestion item selected event of the input
+         */
+        onValueListSuggestionSelected: function (oEvent) {
+            const oItem = oEvent.getParameter("selectedItem");
+            if (!oItem) return;
+
+            const oInput = oEvent.getSource();
+            const oVL = oInput.data("valueList");
+            const oRow = oItem.getBindingContext().getObject();
+            oInput.setValue(oRow[oVL.keyProp]);
+            oInput.setValueState(ValueState.None);
+            this._fillOutFields(oInput.getParent(), oVL, oRow);
+        },
+
+        /**
+         * Clears the mapped Out fields, then looks up the typed-in key in the value list and fills them.
+         * Marks the input as an error if no match is found; ignores results for values that changed meanwhile.
+         * @param {sap.ui.base.Event} oEvent Change event of the input
+         * @returns {Promise<void>}
+         */
+        onValueListChange: async function (oEvent) {
+            const oInput = oEvent.getSource();
+            const oVL = oInput.data("valueList");
+            const oVBox = oInput.getParent();
+            const sValue = (oEvent.getParameter("value") || "").trim();
+
+            oInput.setValueState(ValueState.None);
+            this._fillOutFields(oVBox, oVL, null);
+            if (!sValue) return;
+
+            try {
+                oInput.setBusy(true);
+                const oListBinding = this.getView().getModel().bindList(
+                    oVL.collection, null, null,
+                    [new Filter(oVL.keyProp, FilterOperator.EQ, sValue)],
+                    { $select: oVL.select.join(",") }
+                );
+                const [oCtx] = await oListBinding.requestContexts(0, 1);
+
+                // Skip the result if the value changed during the lookup
+                if (oInput.getValue().trim() !== sValue) return;
+
+                if (!oCtx) {
+                    oInput.setValueState(ValueState.Error);
+                    oInput.setValueStateText(Utility.getText("cts_appr_not_found", [sValue]));
+                    return;
+                }
+                this._fillOutFields(oVBox, oVL, oCtx.getObject());
+            } catch (oError) {
+                oInput.setValueState(ValueState.Error);
+                oInput.setValueStateText(oError.message);
+            } finally {
+                oInput.setBusy(false);
+            }
+        },
+
+        /**
+         * Copies the value list's Out parameters from a value list row into the matching form fields.
+         * @param {sap.m.VBox} oVBox Form container
+         * @param {object} oVL Parsed value list from {@link #_parseValueList}
+         * @param {object|null} oRow Selected value list row; null clears the fields
+         * @private
+         */
+        _fillOutFields: function (oVBox, oVL, oRow) {
+            oVL.outs.forEach(({ local, remote }) => {
+                const oCtrl = oVBox.getItems().find((c) => c.getName?.() === local);
+                oCtrl?.setValue(oRow?.[remote] ?? "");
+            });
+        }
     });
 });

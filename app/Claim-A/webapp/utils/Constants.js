@@ -397,7 +397,42 @@ sap.ui.define([
             "ZNUM_RANGE_DTD": "ZNUM_RANGE_DTD",
             "ZBUDGET": "ZBUDGET",
             "ZEMP_CA_PAYMENT" : "ZEMP_CA_PAYMENT",
-            "ZCORPORATE_CARD" : "ZCORPORATE_CARD"
+            "ZCORPORATE_CARD" : "ZCORPORATE_CARD",
+            "ZCLAIM_TYPE_CONFIGURATION": {
+                "HEADER_PATH": "/ZCLAIM_TYPE",
+                "ITEMS_PATH": "/ZCLAIM_TYPE/Items",
+                "HEADER_TABLE_ID": "claimTable",
+                "ITEM_TABLE_ID": "ClaimItems--claimitemTable",
+                "ITEM_SETTINGS_DIALOG_ID": "viewSettingsDialogItem",
+                "HEADER_FILTERS": [
+                    { "id": "filterClaimTypeId", "property": "CLAIM_TYPE_ID" },
+                    { "id": "filterClaimTypeDesc", "property": "CLAIM_TYPE_DESC" },
+                    { "id": "filterGlAccount", "property": "GL_ACCOUNT" },
+                    { "id": "filterCostcenter", "property": "COST_CENTER" },
+                    { "id": "filterRequestType", "property": "REQUEST_TYPE" },
+                    { "id": "filterIndOrGroup", "property": "IND_OR_GROUP" },
+                    { "id": "filterProjectClaim", "property": "PROJECT_CLAIM" },
+                    { "id": "filterStartDate", "property": "START_DATE" },
+                    { "id": "filterEndDate", "property": "END_DATE" },
+                    { "id": "filterStatus", "property": "STATUS" },
+                    { "id": "filterCtsApproverPositionId", "property": "CTS_APPROVER_POSITION_ID" }
+                ],
+                "ITEM_FILTERS": [
+                    { "id": "filterClaimTypeItemId", "property": "CLAIM_TYPE_ITEM_ID" },
+                    { "id": "filterClaimTypeItemDesc", "property": "CLAIM_TYPE_ITEM_DESC" },
+                    { "id": "filterCategoryId", "property": "CATEGORY_ID" },
+                    { "id": "filterMaterialCode", "property": "MATERIAL_CODE" },
+                    { "id": "filterRisk", "property": "RISK" },
+                    { "id": "filterSubmittedType", "property": "SUBMISSION_TYPE" },
+                    { "id": "filterClaimGrp", "property": "IND_OR_GROUP" },
+                    { "id": "filterClaimFreq", "property": "FREQUENCY" },
+                    { "id": "filterClaimPeriod", "property": "PERIOD" },
+                    { "id": "filterClaimPeriodUnit", "property": "PERIOD_UNIT" },
+                    { "id": "filterItemStartDate", "property": "START_DATE" },
+                    { "id": "filterItemEndDate", "property": "END_DATE" },
+                    { "id": "filterItemStatus", "property": "STATUS" }
+                ]
+            }
         },
         "BudgetCheckStatus": {
             "NOT_FOUND": "RECORD NOT FOUND",

@@ -56,6 +56,12 @@
           "destination": "IS_Conn"
         }
       },
+      "Conn_SF_API": { 
+        "kind": "odata",
+        "credentials": {
+          "destination": "Conn_SF_API"
+        }
+      },
       "[production]": {
         "db": "hana-cloud",
         "auth": "xsuaa"
@@ -72,12 +78,6 @@
         "csrf": true,
         "credentials": {
           "destination": "IFAMS_S4"        
-        }        
-      },
-      "Conn_SF_API": {
-        "kind": "odata",
-        "credentials": {
-          "destination": "Conn_SF_API"        
         }        
       }
     },
