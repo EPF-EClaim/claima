@@ -1,4 +1,5 @@
 using {ECLAIM} from '../db/eclaim';
+using {ECLAIM_VIEW_SRV} from './eclaim_view_srv';
 
 @path: 'EmployeeSrv'
 service eclaim_srv @(requires: 'authenticated-user') {
@@ -234,6 +235,7 @@ service eclaim_srv @(requires: 'authenticated-user') {
         isDTDAdmin    : Boolean;
         isAdminSystem : Boolean;
         isAdminCC     : Boolean;
+        isPMDMedicalTeam : Boolean;
     }
 
     type UserInfo {
@@ -1887,6 +1889,812 @@ service eclaim_srv @(requires: 'authenticated-user') {
                 JOB_GROUP_DESC
         }
         where ELIGIBILITY_USE = true;        // or: = 'Y' / = 'X'
+
+    // =====================================================================
+    //  srv/eclaim_srv.cds – Medical Report views
+    //  Paste inside your existing eclaim_srv service block.
+    //  Replaces every earlier ZMED_* report view (ZMED_REPORT is removed).
+    //
+    //  Pages
+    //    ZMED_EMP_SUMMARY     – summary list (one row per employee + year)
+    //    ZMED_ADV_TRACK       – detail tab "Medical Advance"
+    //    ZMED_PAYCLAIM_TRACK  – detail tab "Pay & Claim"
+    //
+    //  Status rules
+    //    Excluded from listing : STAT01 (draft), STAT07 (cancelled)
+    //    Counts as claimed     : STAT02, STAT05, STAT06, STAT08
+    //    Counts as approved    : STAT05, STAT06, STAT08
+    //    Declaration "declared": STAT02, STAT05, STAT06, STAT08 (stops overdue clock)
+    //    Refund settled        : declaration in STAT05 / STAT06
+    //    Declared provider     : declaration in STAT02, STAT03, STAT05, STAT06, STAT08
+    //
+    //  TODO (revisit later)
+    //    - STAT08 is counted as both claimed and approved.
+    //    - Dependent age = whole years (rounded down) as of SUBMITTED_DATE.
+    //
+    //  ⚠ HANA only: string_agg, years_between, days_between (not SQLite).
+    // =====================================================================
+
+
+    // ---------------------------------------------------------------------
+    //  1. Item-level helpers
+    //     DEPENDENT is stored as a JSON string ("90401503") – quotes/brackets
+    //     are stripped so it matches ZEMP_DEPENDENT.DEPENDENT_NO.
+    // ---------------------------------------------------------------------
+
+    /** Advance (MED_ADVANCE) items per request + dependent. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_REQ_DEP as
+        select from ECLAIM.ZREQUEST_ITEM as ri
+        left join ECLAIM.ZINSURANCE_MEDICAL_PROVIDER as p
+            on p.INSURANCE_MEDICAL_PROVIDER_ID = ri.INSURANCE_MEDICAL_PROVIDER_ID
+        {
+            key cast(ri.REQUEST_ID as String) as REQUEST_ID,
+            key cast(replace(replace(replace(ri.DEPENDENT, '"', ''), '[', ''), ']', '') as String) as DEPENDENT,
+                max(ri.POLICY_YEAR) as POLICY_YEAR : String(4),
+                // ID 4 = free text entered by the employee; otherwise the master description
+                max(
+                    case when ri.INSURANCE_MEDICAL_PROVIDER_ID = '4'
+                        then ri.INSURANCE_MEDICAL_PROVIDER_NAME
+                        else p.INSURANCE_MEDICAL_PROVIDER_DESC
+                    end
+                ) as PROVIDER_NAME : String,
+                cast(sum(coalesce(ri.EST_AMOUNT, 0)) as Decimal(16, 2)) as ADVANCE_AMOUNT
+        }
+        where ri.CLAIM_TYPE_ITEM_ID = 'MED_ADVANCE'
+        group by ri.REQUEST_ID, ri.DEPENDENT;
+
+    /** Claim items (excluding CASH_REPAY) per claim + dependent. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_CLM_DEP as
+        select from ECLAIM.ZCLAIM_ITEM as ci
+        left join ECLAIM.ZINSURANCE_MEDICAL_PROVIDER as p
+            on p.INSURANCE_MEDICAL_PROVIDER_ID = ci.INSURANCE_MEDICAL_PROVIDER_ID
+        {
+            key cast(ci.CLAIM_ID as String) as CLAIM_ID,
+            key cast(replace(replace(replace(ci.DEPENDENT, '"', ''), '[', ''), ']', '') as String) as DEPENDENT,
+                max(ci.POLICY_YEAR) as POLICY_YEAR : String(4),
+                max(
+                    case when ci.INSURANCE_MEDICAL_PROVIDER_ID = '4'
+                        then ci.INSURANCE_MEDICAL_PROVIDER_NAME
+                        else p.INSURANCE_MEDICAL_PROVIDER_DESC
+                    end
+                ) as PROVIDER_NAME : String,
+                cast(sum(coalesce(ci.AMOUNT, 0)) as Decimal(16, 2)) as CLAIM_AMOUNT
+        }
+        where coalesce(ci.CLAIM_TYPE_ITEM_ID, '') <> 'CASH_REPAY'
+        group by ci.CLAIM_ID, ci.DEPENDENT;
+
+    /** CASH_REPAY items per claim (no dependent). */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_CLM_REPAY as
+        select from ECLAIM.ZCLAIM_ITEM as ci {
+            key ci.CLAIM_ID,
+                max(ci.POLICY_YEAR)                                 as POLICY_YEAR : String(4),
+                cast(sum(coalesce(ci.AMOUNT, 0)) as Decimal(16, 2)) as REPAY_AMOUNT
+        }
+        where ci.CLAIM_TYPE_ITEM_ID = 'CASH_REPAY'
+        group by ci.CLAIM_ID;
+
+    /** Advance amount per request. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_REQ_AMT as
+        select from ZMED_RPT_REQ_DEP {
+            key REQUEST_ID,
+                max(POLICY_YEAR)                            as POLICY_YEAR : String(4),
+                cast(sum(ADVANCE_AMOUNT) as Decimal(16, 2)) as ADVANCE_AMOUNT
+        }
+        group by REQUEST_ID;
+
+    /** Claimed / declared amount (excluding CASH_REPAY) per claim. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_CLM_AMT as
+        select from ZMED_RPT_CLM_DEP {
+            key CLAIM_ID,
+                max(POLICY_YEAR)                          as POLICY_YEAR : String(4),
+                cast(sum(CLAIM_AMOUNT) as Decimal(16, 2)) as CLAIM_AMOUNT
+        }
+        group by CLAIM_ID;
+
+
+    // ---------------------------------------------------------------------
+    //  2. Chosen declaration per advance
+    //     Ignores STAT01 / STAT07. Latest non-rejected by SUBMITTED_DATE;
+    //     if all are rejected, the latest rejected one.
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_CLAIM_RANKED as
+        select from ECLAIM.ZCLAIM_HEADER as c {
+            key c.CLAIM_ID,
+                c.REQUEST_ID,
+                row_number() over (
+                    partition by c.REQUEST_ID
+                    order by case when c.STATUS_ID = 'STAT04' then 1 else 0 end,
+                            c.SUBMITTED_DATE desc,
+                            c.CLAIM_ID desc
+                ) as RN : Integer
+        }
+        where c.CLAIM_TYPE_ID = 'MEDICAL_ADVANCE'
+        and c.REQUEST_ID    is not null
+        and c.STATUS_ID not in ('STAT01', 'STAT07');
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_CLAIM_WIN as
+        select from ZMED_ADV_CLAIM_RANKED { key CLAIM_ID, REQUEST_ID }
+        where RN = 1;
+
+
+    // ---------------------------------------------------------------------
+    //  3. Line-level rows (used for the balance check and dependent text)
+    //     A1 = advance + chosen declaration, per dependent
+    //     A2 = advance with no declaration yet, per dependent
+    //     A3 = cash refund row
+    //     B  = MEDICAL pay & claim, per dependent
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_LINES as
+        // ---------- A1 ----------
+        select from ZMED_ADV_CLAIM_WIN as w
+        inner join ECLAIM.ZREQUEST_HEADER as rh on rh.REQUEST_ID = w.REQUEST_ID
+        inner join ECLAIM.ZCLAIM_HEADER   as ch on ch.CLAIM_ID   = w.CLAIM_ID
+        inner join ZMED_RPT_CLM_DEP       as cd on cd.CLAIM_ID   = ch.CLAIM_ID
+        left join  ZMED_RPT_REQ_DEP       as rd
+            on  rd.REQUEST_ID              = rh.REQUEST_ID
+            and coalesce(rd.DEPENDENT, '') = coalesce(cd.DEPENDENT, '')
+        {
+            key cast('A1|' || ch.CLAIM_ID || '|' || coalesce(cd.DEPENDENT, '') as String(255)) as ROW_KEY,
+                ch.EMP_ID                                              as EEID,
+                cast(ch.CLAIM_ID   as String)                          as CLAIM_ID,
+                cast(rh.REQUEST_ID as String)                          as REQUEST_ID,
+                cast(cd.DEPENDENT  as String)                          as DEPENDENT,
+                cast('Medical Insurance Declaration' as String(60))    as CLAIM_METHOD,
+                cast(cd.POLICY_YEAR   as String(4))                    as POLICY_YEAR,
+                cast(cd.PROVIDER_NAME as String)                       as PROVIDER_NAME,
+                cast(rd.ADVANCE_AMOUNT as Decimal(16, 2))              as ADVANCE_AMOUNT,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then cd.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_CLAIMED,
+                cast(null as Decimal(16, 2))                           as CASH_REFUND_AMOUNT,
+                cast(case when ch.STATUS_ID in ('STAT05','STAT06','STAT08')
+                        then cd.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_APPROVED,
+                // still pending while the declaration does not count as usage (STAT03 / STAT04)
+                cast(case when ch.STATUS_ID not in ('STAT02','STAT05','STAT06','STAT08')
+                        and rh.STATUS in ('STAT02','STAT05','STAT06','STAT08')
+                        and rh.SUBMITTED_DATE is not null
+                        then coalesce(rd.ADVANCE_AMOUNT, 0) else 0 end as Decimal(16, 2)) as PENDING_ADV_AMOUNT,
+                cast(ch.STATUS_ID as String)                           as STATUS_ID,
+                ch.PAYMENT_DATE                                        as PAYMENT_DATE,
+                ch.SUBMITTED_DATE                                      as SUBMITTED_DATE,
+                rh.SUBMITTED_DATE                                      as REQ_SUBMITTED_DATE
+        }
+        where rh.STATUS not in ('STAT01', 'STAT07')
+
+        // ---------- A2 ----------
+        union all
+        select from ECLAIM.ZREQUEST_HEADER as rh
+        inner join ZMED_RPT_REQ_DEP   as rd on rd.REQUEST_ID = rh.REQUEST_ID
+        left join  ZMED_ADV_CLAIM_WIN as w  on w.REQUEST_ID  = rh.REQUEST_ID
+        {
+            key cast('A2|' || rh.REQUEST_ID || '|' || coalesce(rd.DEPENDENT, '') as String(255)) as ROW_KEY,
+                rh.EMP_ID                                              as EEID,
+                cast(null as String)                                   as CLAIM_ID,
+                cast(rh.REQUEST_ID as String)                          as REQUEST_ID,
+                cast(rd.DEPENDENT  as String)                          as DEPENDENT,
+                cast('Medical Insurance Advance' as String(60))        as CLAIM_METHOD,
+                cast(rd.POLICY_YEAR   as String(4))                    as POLICY_YEAR,
+                cast(rd.PROVIDER_NAME as String)                       as PROVIDER_NAME,
+                cast(rd.ADVANCE_AMOUNT as Decimal(16, 2))              as ADVANCE_AMOUNT,
+                cast(null as Decimal(16, 2))                           as AMOUNT_CLAIMED,
+                cast(null as Decimal(16, 2))                           as CASH_REFUND_AMOUNT,
+                cast(null as Decimal(16, 2))                           as AMOUNT_APPROVED,
+                cast(case when rh.STATUS in ('STAT02','STAT05','STAT06','STAT08')
+                        and rh.SUBMITTED_DATE is not null
+                        then rd.ADVANCE_AMOUNT else 0 end as Decimal(16, 2)) as PENDING_ADV_AMOUNT,
+                cast(rh.STATUS as String)                              as STATUS_ID,
+                rh.PAYMENT_DATE                                        as PAYMENT_DATE,
+                rh.SUBMITTED_DATE                                      as SUBMITTED_DATE,
+                rh.SUBMITTED_DATE                                      as REQ_SUBMITTED_DATE
+        }
+        where rh.CLAIM_TYPE_ID = 'MEDICAL_ADVANCE'
+        and rh.STATUS not in ('STAT01', 'STAT07')
+        and w.CLAIM_ID is null
+
+        // ---------- A3 ----------
+        union all
+        select from ZMED_ADV_CLAIM_WIN as w
+        inner join ECLAIM.ZREQUEST_HEADER as rh on rh.REQUEST_ID = w.REQUEST_ID
+        inner join ECLAIM.ZCLAIM_HEADER   as ch on ch.CLAIM_ID   = w.CLAIM_ID
+        inner join ZMED_RPT_CLM_REPAY     as cr on cr.CLAIM_ID   = ch.CLAIM_ID
+        {
+            key cast('A3|' || ch.CLAIM_ID as String(255))              as ROW_KEY,
+                ch.EMP_ID                                              as EEID,
+                cast(ch.CLAIM_ID   as String)                          as CLAIM_ID,
+                cast(rh.REQUEST_ID as String)                          as REQUEST_ID,
+                cast(null as String)                                   as DEPENDENT,
+                cast('Cash Refund' as String(60))                      as CLAIM_METHOD,
+                cast(cr.POLICY_YEAR as String(4))                      as POLICY_YEAR,
+                cast(null as String)                                   as PROVIDER_NAME,
+                cast(null as Decimal(16, 2))                           as ADVANCE_AMOUNT,
+                cast(null as Decimal(16, 2))                           as AMOUNT_CLAIMED,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then cr.REPAY_AMOUNT end as Decimal(16, 2))  as CASH_REFUND_AMOUNT,
+                cast(null as Decimal(16, 2))                           as AMOUNT_APPROVED,
+                cast(0 as Decimal(16, 2))                              as PENDING_ADV_AMOUNT,
+                cast(ch.STATUS_ID as String)                           as STATUS_ID,
+                ch.PAYMENT_DATE                                        as PAYMENT_DATE,
+                ch.SUBMITTED_DATE                                      as SUBMITTED_DATE,
+                rh.SUBMITTED_DATE                                      as REQ_SUBMITTED_DATE
+        }
+        where rh.STATUS not in ('STAT01', 'STAT07')
+
+        // ---------- B ----------
+        union all
+        select from ECLAIM.ZCLAIM_HEADER as ch
+        inner join ZMED_RPT_CLM_DEP as cd on cd.CLAIM_ID = ch.CLAIM_ID
+        {
+            key cast('B|' || ch.CLAIM_ID || '|' || coalesce(cd.DEPENDENT, '') as String(255)) as ROW_KEY,
+                ch.EMP_ID                                              as EEID,
+                cast(ch.CLAIM_ID as String)                            as CLAIM_ID,
+                cast(null as String)                                   as REQUEST_ID,
+                cast(cd.DEPENDENT as String)                           as DEPENDENT,
+                cast('Medical Pay and Claim' as String(60))            as CLAIM_METHOD,
+                cast(cd.POLICY_YEAR   as String(4))                    as POLICY_YEAR,
+                cast(cd.PROVIDER_NAME as String)                       as PROVIDER_NAME,
+                cast(null as Decimal(16, 2))                           as ADVANCE_AMOUNT,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then cd.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_CLAIMED,
+                cast(null as Decimal(16, 2))                           as CASH_REFUND_AMOUNT,
+                cast(case when ch.STATUS_ID in ('STAT05','STAT06','STAT08')
+                        then cd.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_APPROVED,
+                cast(0 as Decimal(16, 2))                              as PENDING_ADV_AMOUNT,
+                cast(ch.STATUS_ID as String)                           as STATUS_ID,
+                ch.PAYMENT_DATE                                        as PAYMENT_DATE,
+                ch.SUBMITTED_DATE                                      as SUBMITTED_DATE,
+                ch.SUBMITTED_DATE                                      as REQ_SUBMITTED_DATE
+        }
+        where ch.CLAIM_TYPE_ID = 'MEDICAL'
+        and ch.STATUS_ID not in ('STAT01', 'STAT07');
+
+
+    // ---------------------------------------------------------------------
+    //  4. Balance check – usage rebuilt from the report lines
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_USAGE_LINES as
+        select from ZMED_RPT_LINES as l {
+            key cast('C|' || l.ROW_KEY as String(260))                           as UKEY,
+                l.EEID,
+                cast(year(add_seconds(l.SUBMITTED_DATE, 28800)) as String(4))    as ENTITLEMENT_YEAR,
+                cast(coalesce(l.AMOUNT_CLAIMED, 0) as Decimal(16, 2))            as CLAIMED,
+                cast(0 as Decimal(16, 2))                                        as PENDING
+        }
+        union all
+        select from ZMED_RPT_LINES as l {
+            key cast('P|' || l.ROW_KEY as String(260))                           as UKEY,
+                l.EEID,
+                cast(year(add_seconds(l.REQ_SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
+                cast(0 as Decimal(16, 2))                                        as CLAIMED,
+                l.PENDING_ADV_AMOUNT                                             as PENDING
+        }
+        where l.PENDING_ADV_AMOUNT > 0;
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_RPT_USAGE as
+        select from ZMED_RPT_USAGE_LINES as u {
+            key u.EEID,
+            key u.ENTITLEMENT_YEAR,
+                cast(sum(u.CLAIMED) as Decimal(16, 2)) as RPT_CLAIMED,
+                cast(sum(u.PENDING) as Decimal(16, 2)) as RPT_PENDING
+        }
+        group by u.EEID, u.ENTITLEMENT_YEAR;
+
+
+    // ---------------------------------------------------------------------
+    //  5. Dependents text – "Name (Relationship, Age)"; "Self" if none
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_DEP_LABEL_LINES as
+        select from ZMED_RPT_LINES as l
+        left join ECLAIM.ZEMP_DEPENDENT as d
+            on  d.EMP_ID       = l.EEID
+            and d.DEPENDENT_NO = l.DEPENDENT
+        left join ECLAIM.ZEMP_RELATIONSHIP as rel
+            on rel.RELATIONSHIP_TYPE_ID = d.RELATIONSHIP
+        {
+            key l.ROW_KEY,
+                l.REQUEST_ID,
+                l.CLAIM_ID,
+                cast(case
+                    when l.DEPENDENT is null or l.DEPENDENT = '' then 'Self'
+                    when d.LEGAL_NAME is null then 'Unknown (' || l.DEPENDENT || ')'
+                    else d.LEGAL_NAME
+                        || ' (' || coalesce(rel.RELATIONSHIP_TYPE_DESC, '-')
+                        || ', ' || coalesce(cast(years_between(d.DOB, l.SUBMITTED_DATE) as String), '-')
+                        || ')'
+                end as String(200)) as DEP_LABEL
+        }
+        where l.CLAIM_METHOD <> 'Cash Refund';
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_DEP_TXT as
+        select from ZMED_DEP_LABEL_LINES {
+            key REQUEST_ID,
+                cast(string_agg(DEP_LABEL, '; ') as String(1000)) as DEPENDENTS
+        }
+        where REQUEST_ID is not null
+        group by REQUEST_ID;
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_CLM_DEP_TXT as
+        select from ZMED_DEP_LABEL_LINES {
+            key CLAIM_ID,
+                cast(string_agg(DEP_LABEL, '; ') as String(1000)) as DEPENDENTS
+        }
+        where REQUEST_ID is null
+        group by CLAIM_ID;
+
+
+    // ---------------------------------------------------------------------
+    //  6. Provider text – distinct providers joined with "; "
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_REQ_PROV_LINES as
+        select from ZMED_RPT_REQ_DEP {
+            key REQUEST_ID,
+            key cast(coalesce(PROVIDER_NAME, '') as String) as PROVIDER_NAME
+        }
+        group by REQUEST_ID, PROVIDER_NAME;
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_REQ_PROV_TXT as
+        select from ZMED_REQ_PROV_LINES {
+            key REQUEST_ID,
+                cast(string_agg(PROVIDER_NAME, '; ') as String(500)) as PROVIDERS
+        }
+        where PROVIDER_NAME <> ''
+        group by REQUEST_ID;
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_CLM_PROV_LINES as
+        select from ZMED_RPT_CLM_DEP {
+            key CLAIM_ID,
+            key cast(coalesce(PROVIDER_NAME, '') as String) as PROVIDER_NAME
+        }
+        group by CLAIM_ID, PROVIDER_NAME;
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_CLM_PROV_TXT as
+        select from ZMED_CLM_PROV_LINES {
+            key CLAIM_ID,
+                cast(string_agg(PROVIDER_NAME, '; ') as String(500)) as PROVIDERS
+        }
+        where PROVIDER_NAME <> ''
+        group by CLAIM_ID;
+
+
+    // ---------------------------------------------------------------------
+    //  7. Advance tracking (tab "Medical Advance")
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_BASE as
+        select from ECLAIM.ZREQUEST_HEADER as rh
+        inner join ZMED_ADV_REQ_AMT        as ra on ra.REQUEST_ID = rh.REQUEST_ID
+        left join  ZMED_ADV_CLAIM_WIN      as w  on w.REQUEST_ID  = rh.REQUEST_ID
+        left join  ECLAIM.ZCLAIM_HEADER    as ch on ch.CLAIM_ID   = w.CLAIM_ID
+        left join  ZMED_CLM_AMT            as ca on ca.CLAIM_ID   = ch.CLAIM_ID
+        left join  ZMED_RPT_CLM_REPAY      as cr on cr.CLAIM_ID   = ch.CLAIM_ID
+        left join  ECLAIM.ZSTATUS          as rs on rs.STATUS_ID  = rh.STATUS
+        left join  ECLAIM.ZSTATUS          as cs on cs.STATUS_ID  = ch.STATUS_ID
+        {
+            key rh.REQUEST_ID,
+                rh.EMP_ID                                              as EEID,
+                cast(year(add_seconds(rh.SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
+                cast(ch.CLAIM_ID as String)                            as CLAIM_ID,
+                cast(coalesce(ca.POLICY_YEAR, ra.POLICY_YEAR) as String(4)) as POLICY_YEAR,
+                ra.ADVANCE_AMOUNT,
+                ca.CLAIM_AMOUNT                                        as DECLARED_AMOUNT,
+                cr.REPAY_AMOUNT,
+                rh.PAYMENT_DATE                                        as ADVANCE_PAYMENT_DATE,
+                rh.STATUS                                              as REQUEST_STATUS_ID,
+                rs.STATUS_DESC                                         as REQUEST_STATUS,
+                ch.STATUS_ID                                           as CLAIM_STATUS_ID,
+                cs.STATUS_DESC                                         as CLAIM_STATUS,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then 1 else 0 end as Integer)                as IS_DECLARED,
+                cast(case when ch.STATUS_ID in ('STAT05','STAT06')
+                        then 1 else 0 end as Integer)                as IS_CLAIM_APPROVED,
+                cast(case when rh.STATUS = 'STAT08' or ch.STATUS_ID = 'STAT08'
+                        then 1 else 0 end as Integer)                as IS_MIGRATED,
+                cast(case when rh.PAYMENT_DATE is not null
+                        then days_between(rh.PAYMENT_DATE,
+                                cast(add_seconds(current_timestamp, 28800) as Date))
+                    end as Integer)                                   as DAYS_SINCE_PAYMENT,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then ch.SUBMITTED_DATE else rh.SUBMITTED_DATE end
+                    as Timestamp)                                     as AGE_REF_DATE,
+        }
+        where rh.CLAIM_TYPE_ID = 'MEDICAL_ADVANCE'
+        and rh.STATUS not in ('STAT01', 'STAT07');
+
+    /** One row per advance – stage, refund and flags. Feeds the tab rows and the summary. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_HDR as
+        select from ZMED_ADV_BASE as b {
+            key b.REQUEST_ID,
+                b.EEID,
+                b.ENTITLEMENT_YEAR,
+                b.CLAIM_ID,
+                b.POLICY_YEAR,
+                b.ADVANCE_AMOUNT,
+                b.DECLARED_AMOUNT,
+                b.ADVANCE_PAYMENT_DATE,
+                b.AGE_REF_DATE,
+                b.IS_DECLARED,
+                b.IS_MIGRATED,
+                cast(case when b.IS_DECLARED = 0 then b.DAYS_SINCE_PAYMENT end as Integer) as DAYS_SINCE_PAYMENT,
+                b.REQUEST_STATUS,
+                b.CLAIM_STATUS_ID,
+                b.CLAIM_STATUS,
+                cast(case when b.IS_DECLARED = 1
+                        and coalesce(b.DECLARED_AMOUNT, 0) < b.ADVANCE_AMOUNT
+                        then b.ADVANCE_AMOUNT - coalesce(b.DECLARED_AMOUNT, 0)
+                        else 0 end as Decimal(16, 2))                as REFUND_DUE,
+                b.REPAY_AMOUNT                                         as REFUND_AMOUNT,
+
+                cast(case
+                    when b.IS_DECLARED = 0 and coalesce(b.DAYS_SINCE_PAYMENT, 0) >= 30 then 'Overdue Declaration'
+                    when b.IS_DECLARED = 0                                               then 'Advance Requested'
+                    when coalesce(b.DECLARED_AMOUNT, 0) >= b.ADVANCE_AMOUNT              then 'Declared'
+                    when b.IS_CLAIM_APPROVED = 1                                         then 'Refund Settled'
+                    else 'Refund Pending'
+                end as String(30))                                     as STAGE,
+                cast(case
+                    when b.IS_DECLARED = 0 and coalesce(b.DAYS_SINCE_PAYMENT, 0) >= 30 then 1
+                    when b.IS_DECLARED = 0                                               then 0
+                    when coalesce(b.DECLARED_AMOUNT, 0) >= b.ADVANCE_AMOUNT              then 3
+                    when b.IS_CLAIM_APPROVED = 1                                         then 3
+                    else 2
+                end as Integer)                                        as STAGE_CRIT,
+
+                // pushed back / rejected advances were never paid out
+                cast(case when b.IS_DECLARED = 0
+                        and b.REQUEST_STATUS_ID not in ('STAT03', 'STAT04')
+                        then 1 else 0 end as Integer)                as IS_OUTSTANDING,
+                cast(case when b.IS_DECLARED = 0
+                        and coalesce(b.DAYS_SINCE_PAYMENT, 0) >= 30
+                        then 1 else 0 end as Integer)                as IS_OVERDUE,
+
+                cast(case when b.IS_MIGRATED = 1
+                        and b.IS_DECLARED = 1
+                        and coalesce(b.DECLARED_AMOUNT, 0) < b.ADVANCE_AMOUNT
+                        and ( b.IS_CLAIM_APPROVED = 0
+                                or coalesce(b.REPAY_AMOUNT, 0)
+                                    <> b.ADVANCE_AMOUNT - coalesce(b.DECLARED_AMOUNT, 0) )
+                        then 1 else 0 end as Integer)                as MIGRATED_ISSUE
+        };
+
+    /** Every dependent on an advance: from the advance items plus the chosen declaration's items. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_DEP_KEYS as
+        select from ZMED_RPT_REQ_DEP as rd {
+            key cast(rd.REQUEST_ID || '|' || coalesce(rd.DEPENDENT, '') as String(255)) as DKEY,
+                cast(rd.REQUEST_ID as String) as REQUEST_ID,
+                cast(rd.DEPENDENT  as String) as DEPENDENT
+        }
+        union
+        select from ZMED_ADV_HDR as h
+        inner join ZMED_RPT_CLM_DEP as cd on cd.CLAIM_ID = h.CLAIM_ID
+        {
+            key cast(h.REQUEST_ID || '|' || coalesce(cd.DEPENDENT, '') as String(255)) as DKEY,
+                cast(h.REQUEST_ID as String) as REQUEST_ID,
+                cast(cd.DEPENDENT as String) as DEPENDENT
+        };
+
+    /**
+    * Medical Advance tab – one row per dependent + one Cash Refund row.
+    * Dependent rows: declaration stage only (Advance Requested / Overdue / Declared).
+    * Refund row: shown when a refund is due OR a CASH_REPAY was entered.
+    */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_ADV_TRACK as
+        // ---------- Dependent rows ----------
+        select from ZMED_ADV_HDR as h
+        inner join ZMED_ADV_DEP_KEYS as k
+            on k.REQUEST_ID = h.REQUEST_ID
+        left join ZMED_RPT_REQ_DEP as rd
+            on  rd.REQUEST_ID              = k.REQUEST_ID
+            and coalesce(rd.DEPENDENT, '') = coalesce(k.DEPENDENT, '')
+        left join ZMED_RPT_CLM_DEP as cd
+            on  cd.CLAIM_ID                = h.CLAIM_ID
+            and coalesce(cd.DEPENDENT, '') = coalesce(k.DEPENDENT, '')
+        left join ECLAIM.ZEMP_DEPENDENT as d
+            on  d.EMP_ID       = h.EEID
+            and d.DEPENDENT_NO = k.DEPENDENT
+        left join ECLAIM.ZEMP_RELATIONSHIP as rel
+            on rel.RELATIONSHIP_TYPE_ID = d.RELATIONSHIP
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
+        {
+            key cast('D|' || k.DKEY as String(255))                      as ROW_KEY,
+                cast(h.REQUEST_ID as String)                             as REQUEST_ID,
+                h.EEID,
+                e.NAME                                                   as EMP_NAME,
+                h.ENTITLEMENT_YEAR,
+                cast(h.CLAIM_ID as String)                               as CLAIM_ID,
+                cast(1 as Integer)                                       as LINE_SEQ,
+                cast('Dependent' as String(20))                          as LINE_TYPE,
+                cast(case
+                    when k.DEPENDENT is null or k.DEPENDENT = '' then 'Self'
+                    when d.LEGAL_NAME is null then 'Unknown (' || k.DEPENDENT || ')'
+                    else d.LEGAL_NAME
+                        || ' (' || coalesce(rel.RELATIONSHIP_TYPE_DESC, '-')
+                        || ', ' || coalesce(cast(years_between(d.DOB, h.AGE_REF_DATE) as String), '-')
+                        || ')'
+                end as String(200))                                      as DEPENDENT_NAME,
+                cast(coalesce(cd.POLICY_YEAR, rd.POLICY_YEAR, h.POLICY_YEAR) as String(4)) as POLICY_YEAR,
+                cast(coalesce(rd.PROVIDER_NAME, '-') as String(500))     as ADVANCE_PROVIDER,
+                cast(case when h.CLAIM_STATUS_ID in ('STAT02','STAT03','STAT05','STAT06','STAT08')
+                        then coalesce(cd.PROVIDER_NAME, '-') else '-' end as String(500)) as DECLARED_PROVIDER,
+                cast(coalesce(cast(rd.ADVANCE_AMOUNT as String), '-') as String(30)) as ADVANCE_AMOUNT,
+                cast(coalesce(cast(cd.CLAIM_AMOUNT   as String), '-') as String(30)) as DECLARED_AMOUNT,
+                cast(case when rd.ADVANCE_AMOUNT is not null and cd.CLAIM_AMOUNT is not null
+                        then cast(cast(cd.CLAIM_AMOUNT - rd.ADVANCE_AMOUNT as Decimal(16, 2)) as String)
+                        else '-' end as String(30))                    as VARIANCE,
+                cast('-' as String(30))                                  as REFUND_DUE,
+                cast('-' as String(30))                                  as REFUND_AMOUNT,
+                // ---- Dependent mismatch between advance and declaration ----
+                cast(case
+                    when h.IS_DECLARED = 0                             then '-'
+                    when rd.REQUEST_ID is null                         then 'Not in Advance'
+                    when cd.CLAIM_ID   is null                         then 'Not Declared'
+                    else 'OK'
+                end as String(20))                                       as DEP_CHECK,
+                cast(case
+                    when h.IS_DECLARED = 1 and (rd.REQUEST_ID is null or cd.CLAIM_ID is null) then 2
+                    else 0
+                end as Integer)                                          as DEP_CRIT,
+                h.ADVANCE_PAYMENT_DATE,
+                cast(coalesce(cast(h.DAYS_SINCE_PAYMENT as String), '-') as String(10)) as DAYS_SINCE_PAYMENT,
+                cast(h.REQUEST_STATUS as String)                         as REQUEST_STATUS,
+                cast(h.CLAIM_STATUS as String)                           as CLAIM_STATUS,
+                cast(case when h.IS_DECLARED = 1 then 'Declared' else h.STAGE end as String(30)) as STAGE,
+                cast(case when h.IS_DECLARED = 1 then 3 else h.STAGE_CRIT end as Integer)       as STAGE_CRIT,
+                cast(case when h.IS_MIGRATED = 1 then 'Migrated' else '-' end as String(20))    as MIGRATED_CHECK,
+                cast(0 as Integer)                                       as MIGRATED_CRIT
+        }
+
+        // ---------- Cash Refund row ----------
+        union all
+        select from ZMED_ADV_HDR as h
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
+        {
+            key cast('R|' || h.REQUEST_ID as String(255))              as ROW_KEY,
+                cast(h.REQUEST_ID as String)                           as REQUEST_ID,
+                h.EEID,
+                e.NAME                                                 as EMP_NAME,
+                h.ENTITLEMENT_YEAR,
+                cast(h.CLAIM_ID as String)                             as CLAIM_ID,
+                cast(2 as Integer)                                     as LINE_SEQ,
+                cast('Cash Refund' as String(20))                      as LINE_TYPE,
+                cast('-' as String(200))                                 as DEPENDENT_NAME,
+                cast(h.POLICY_YEAR as String(4))                         as POLICY_YEAR,
+                cast('-' as String(500))                                 as ADVANCE_PROVIDER,
+                cast('-' as String(500))                                 as DECLARED_PROVIDER,
+                cast('-' as String(30))                                  as ADVANCE_AMOUNT,
+                cast('-' as String(30))                                  as DECLARED_AMOUNT,
+                cast('-' as String(30))                                  as VARIANCE,
+                cast(cast(h.REFUND_DUE as Decimal(16, 2)) as String(30)) as REFUND_DUE,
+                cast(coalesce(cast(h.REFUND_AMOUNT as String), '-') as String(30)) as REFUND_AMOUNT,
+                cast('-' as String(20))                                  as DEP_CHECK,
+                cast(0 as Integer)                                       as DEP_CRIT,
+                h.ADVANCE_PAYMENT_DATE,
+                cast(coalesce(cast(h.DAYS_SINCE_PAYMENT as String), '-') as String(10)) as DAYS_SINCE_PAYMENT,
+                cast(h.REQUEST_STATUS as String)                       as REQUEST_STATUS,
+                cast(h.CLAIM_STATUS as String)                         as CLAIM_STATUS,
+                cast(case when h.IS_DECLARED = 0 or h.REFUND_DUE > 0 then h.STAGE
+                        else 'Refund Not Required' end as String(30)) as STAGE,
+                cast(case when h.IS_DECLARED = 0 or h.REFUND_DUE > 0 then h.STAGE_CRIT
+                        else 2 end as Integer)                       as STAGE_CRIT,
+                cast(case when h.IS_MIGRATED = 0 then '-'
+                        when h.MIGRATED_ISSUE = 1 then 'Migrated – Review'
+                        else 'Migrated' end as String(20))             as MIGRATED_CHECK,
+                cast(case when h.MIGRATED_ISSUE = 1 then 2 else 0 end as Integer) as MIGRATED_CRIT
+        }
+        where h.REFUND_DUE > 0
+        or h.REFUND_AMOUNT is not null;
+
+
+    // ---------------------------------------------------------------------
+    //  8. Pay & Claim tracking (tab "Pay & Claim")
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_PAYCLAIM_HDR as
+        select from ECLAIM.ZCLAIM_HEADER as ch
+        inner join ZMED_CLM_AMT      as ca on ca.CLAIM_ID  = ch.CLAIM_ID
+        left join  ECLAIM.ZSTATUS    as s  on s.STATUS_ID  = ch.STATUS_ID
+        {
+            key ch.CLAIM_ID,
+                ch.EMP_ID                                              as EEID,
+                cast(year(add_seconds(ch.SUBMITTED_DATE, 28800)) as String(4)) as ENTITLEMENT_YEAR,
+                ca.POLICY_YEAR,
+                cast(case when ch.STATUS_ID in ('STAT02','STAT05','STAT06','STAT08')
+                        then ca.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_CLAIMED,
+                cast(case when ch.STATUS_ID in ('STAT05','STAT06','STAT08')
+                        then ca.CLAIM_AMOUNT end as Decimal(16, 2))  as AMOUNT_APPROVED,
+                ch.STATUS_ID,
+                s.STATUS_DESC                                          as STATUS,
+                cast(case when ch.STATUS_ID in ('STAT05','STAT06') then 3
+                        when ch.STATUS_ID = 'STAT04'             then 1
+                        when ch.STATUS_ID in ('STAT02','STAT03') then 2
+                        else 0 end as Integer)                       as STATUS_CRIT,
+                ch.PAYMENT_DATE,
+                ch.SUBMITTED_DATE,
+
+                // ---- Migrated data (STAT08) ----
+                cast(case when ch.STATUS_ID = 'STAT08' then 1 else 0 end as Integer) as IS_MIGRATED,
+                cast(case when ch.STATUS_ID = 'STAT08'
+                        and ca.CLAIM_AMOUNT is null
+                        then 1 else 0 end as Integer)                as MIGRATED_ISSUE,
+                cast(case when ch.STATUS_ID <> 'STAT08' then ''
+                        when ca.CLAIM_AMOUNT is null then 'Migrated – Review'
+                        else 'Migrated' end as String(20))           as MIGRATED_CHECK,
+                cast(case when ch.STATUS_ID = 'STAT08'
+                        and ca.CLAIM_AMOUNT is null
+                        then 2 else 0 end as Integer)                as MIGRATED_CRIT
+        }
+        where ch.CLAIM_TYPE_ID = 'MEDICAL'
+        and ch.STATUS_ID not in ('STAT01', 'STAT07');
+
+    /** Pay & Claim tab – one row per claim + dependent. */
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_PAYCLAIM_TRACK as
+        select from ZMED_PAYCLAIM_HDR as h
+        inner join ZMED_RPT_CLM_DEP as cd
+            on cd.CLAIM_ID = h.CLAIM_ID
+        left join ECLAIM.ZEMP_DEPENDENT as d
+            on  d.EMP_ID       = h.EEID
+            and d.DEPENDENT_NO = cd.DEPENDENT
+        left join ECLAIM.ZEMP_RELATIONSHIP as rel
+            on rel.RELATIONSHIP_TYPE_ID = d.RELATIONSHIP
+        left join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = h.EEID
+        {
+            key cast(h.CLAIM_ID || '|' || coalesce(cd.DEPENDENT, '') as String(255)) as ROW_KEY,
+                cast(h.CLAIM_ID as String)                             as CLAIM_ID,
+                h.EEID,
+                e.NAME                                                 as EMP_NAME,
+                h.ENTITLEMENT_YEAR,
+                cast(cd.POLICY_YEAR as String(4))                      as POLICY_YEAR,
+                cast(case
+                    when cd.DEPENDENT is null or cd.DEPENDENT = '' then 'Self'
+                    when d.LEGAL_NAME is null then 'Unknown (' || cd.DEPENDENT || ')'
+                    else d.LEGAL_NAME
+                        || ' (' || coalesce(rel.RELATIONSHIP_TYPE_DESC, '-')
+                        || ', ' || coalesce(cast(years_between(d.DOB, h.SUBMITTED_DATE) as String), '-')
+                        || ')'
+                end as String(200))                                    as DEPENDENT_NAME,
+                cast(cd.PROVIDER_NAME as String(500))                  as PROVIDER_NAME,
+                cast(case when h.AMOUNT_CLAIMED  is not null then cd.CLAIM_AMOUNT end as Decimal(16, 2)) as AMOUNT_CLAIMED,
+                cast(case when h.AMOUNT_APPROVED is not null then cd.CLAIM_AMOUNT end as Decimal(16, 2)) as AMOUNT_APPROVED,
+                h.STATUS,
+                h.STATUS_CRIT,
+                h.SUBMITTED_DATE,
+                h.PAYMENT_DATE,
+                h.MIGRATED_CHECK,
+                h.MIGRATED_CRIT
+        };
+
+
+    // ---------------------------------------------------------------------
+    //  9. Employee summary (summary list)
+    //     Only employees with medical activity in that entitlement year.
+    // ---------------------------------------------------------------------
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_EMP_ACT_LINES as
+        select from ZMED_ADV_HDR {
+            key cast('A|' || REQUEST_ID as String(255)) as ACT_KEY,
+                EEID,
+                ENTITLEMENT_YEAR,
+                IS_OUTSTANDING                          as OUTSTANDING,
+                IS_OVERDUE                              as OVERDUE,
+                IS_MIGRATED                             as MIGRATED,
+                MIGRATED_ISSUE                          as MIG_ISSUE
+        }
+        union all
+        select from ZMED_PAYCLAIM_HDR {
+            key cast('C|' || CLAIM_ID as String(255))   as ACT_KEY,
+                EEID,
+                ENTITLEMENT_YEAR,
+                cast(0 as Integer)                      as OUTSTANDING,
+                cast(0 as Integer)                      as OVERDUE,
+                IS_MIGRATED                             as MIGRATED,
+                MIGRATED_ISSUE                          as MIG_ISSUE
+        };
+
+    @readonly
+    @cds.redirection.target: false
+    entity ZMED_EMP_ACT as
+        select from ZMED_EMP_ACT_LINES {
+            key EEID,
+            key ENTITLEMENT_YEAR,
+                cast(sum(OUTSTANDING) as Integer) as OUTSTANDING_COUNT,
+                cast(sum(OVERDUE)     as Integer) as OVERDUE_COUNT,
+                cast(sum(MIGRATED)    as Integer) as MIGRATED_COUNT,
+                cast(sum(MIG_ISSUE)   as Integer) as MIGRATED_ISSUE_COUNT
+        }
+        group by EEID, ENTITLEMENT_YEAR;
+
+    @readonly
+    entity ZMED_EMP_SUMMARY as
+        select from ZMED_EMP_ACT as a
+        inner join ECLAIM.ZEMP_MASTER as e
+            on e.EEID = a.EEID
+        // ⚠ Use the same service-qualified name that already works in your project
+        left join ECLAIM_VIEW_SRV.ZMED_ENTITLEMENT_BAL as b
+            on  b.EEID             = a.EEID
+            and b.ENTITLEMENT_YEAR = a.ENTITLEMENT_YEAR
+        left join ZMED_RPT_USAGE as ru
+            on  ru.EEID             = a.EEID
+            and ru.ENTITLEMENT_YEAR = a.ENTITLEMENT_YEAR
+        {
+            key a.EEID,
+            key a.ENTITLEMENT_YEAR,
+                e.NAME,
+                e.HIRE_DATE,
+                b.ENTITLED_AMOUNT,
+                b.CLAIMED_AMOUNT                                       as USED_AMOUNT,
+                b.PENDING_REQUEST_AMOUNT                               as PENDING_AMOUNT,
+                b.NET_BALANCE                                          as BALANCE,
+                cast(case when b.NET_BALANCE < 0 then 1 else 3 end as Integer) as BALANCE_CRIT,
+                a.OUTSTANDING_COUNT,
+                a.OVERDUE_COUNT,
+                cast(case when a.OVERDUE_COUNT > 0 then 1 else 0 end as Integer) as OVERDUE_CRIT,
+                a.MIGRATED_COUNT,
+                cast(case when a.MIGRATED_COUNT > 0
+                        and ( a.MIGRATED_ISSUE_COUNT > 0
+                                or b.NET_BALANCE <> coalesce(b.ENTITLED_AMOUNT, 0)
+                                    - coalesce(ru.RPT_CLAIMED, 0) - coalesce(ru.RPT_PENDING, 0) )
+                        then 2 else 0 end as Integer)                as MIGRATED_CRIT,
+                cast(case when b.NET_BALANCE = coalesce(b.ENTITLED_AMOUNT, 0)
+                            - coalesce(ru.RPT_CLAIMED, 0) - coalesce(ru.RPT_PENDING, 0)
+                        then 'Tally' else 'Not Tally' end as String(10)) as BALANCE_CHECK,
+                cast(case when b.NET_BALANCE = coalesce(b.ENTITLED_AMOUNT, 0)
+                            - coalesce(ru.RPT_CLAIMED, 0) - coalesce(ru.RPT_PENDING, 0)
+                        then 3 else 1 end as Integer)                as BALANCE_CHECK_CRIT
+        };
+
 
     type DocumentData {
         CLAIM_ID      : String;

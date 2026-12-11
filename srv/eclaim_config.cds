@@ -9290,3 +9290,181 @@ annotate eclaim_srv.ZJOB_CODE_MAPPING with {
     JOB_CODE_ID     @Search.fuzzinessThreshold: 1;
     JOB_GROUP_ID    @Search.fuzzinessThreshold: 1;
 };
+
+// =====================================================================
+//  Medical Report annotations (eclaim_srv)
+//  Replaces every earlier annotate block for:
+//    ZMED_EMP_SUMMARY, ZMED_ADV_TRACK, ZMED_PAYCLAIM_TRACK, ZMED_REPORT
+//  Delete all old ones before pasting – one block per entity only.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+//  Summary list – ZMED_EMP_SUMMARY
+// ---------------------------------------------------------------------
+annotate eclaim_srv.ZMED_EMP_SUMMARY with @(
+    UI.HeaderInfo: {
+        TypeName      : 'Employee',
+        TypeNamePlural: 'Medical Entitlement Summary',
+        Title         : { Value: NAME },
+        Description   : { Value: EEID }
+    },
+    UI.PresentationVariant: {
+        SortOrder     : [
+            { Property: OVERDUE_COUNT, Descending: true },
+            { Property: BALANCE }
+        ],
+        Visualizations: ['@UI.LineItem']
+    },
+    UI.LineItem: [
+        { Value: EEID },
+        { Value: NAME },
+        { Value: HIRE_DATE },
+        { Value: ENTITLEMENT_YEAR },
+        { Value: ENTITLED_AMOUNT },
+        { Value: USED_AMOUNT },
+        { Value: PENDING_AMOUNT },
+        { Value: BALANCE,           Criticality: BALANCE_CRIT },
+        { Value: OUTSTANDING_COUNT },
+        { Value: OVERDUE_COUNT,     Criticality: OVERDUE_CRIT },
+        { Value: MIGRATED_COUNT,    Criticality: MIGRATED_CRIT },
+        { Value: BALANCE_CHECK,     Criticality: BALANCE_CHECK_CRIT }
+    ]
+) {
+    EEID               @title: 'Employee ID';
+    NAME               @title: 'Employee Name';
+    HIRE_DATE          @title: 'Hire Date';
+    ENTITLEMENT_YEAR   @title: 'Year';
+    ENTITLED_AMOUNT    @title: 'Entitlement (RM)';
+    USED_AMOUNT        @title: 'Used (RM)';
+    PENDING_AMOUNT     @title: 'Pending Advance (RM)';
+    BALANCE            @title: 'Balance (RM)';
+    OUTSTANDING_COUNT  @title: 'Outstanding Advances';
+    OVERDUE_COUNT      @title: 'Overdue Advances';
+    MIGRATED_COUNT     @title: 'Migrated Records';
+    BALANCE_CHECK      @title: 'Balance Check';
+    BALANCE_CRIT       @UI.Hidden;
+    OVERDUE_CRIT       @UI.Hidden;
+    MIGRATED_CRIT      @UI.Hidden;
+    BALANCE_CHECK_CRIT @UI.Hidden;
+};
+
+
+// ---------------------------------------------------------------------
+//  Detail tab "Medical Advance" – ZMED_ADV_TRACK
+//  EEID / ENTITLEMENT_YEAR must stay visible: Common.js pre-fills them
+//  in the filter bar.
+// ---------------------------------------------------------------------
+annotate eclaim_srv.ZMED_ADV_TRACK with @(
+    UI.HeaderInfo: { TypeName: 'Medical Advance', TypeNamePlural: 'Medical Advances' },
+    UI.SelectionFields: [ EEID, ENTITLEMENT_YEAR ],
+    UI.LineItem: [
+        { Value: EEID },
+        { Value: EMP_NAME },
+        { Value: REQUEST_ID },
+        { Value: CLAIM_ID },
+        { Value: LINE_TYPE },
+        { Value: DEPENDENT_NAME },
+        { Value: DEP_CHECK, Criticality: DEP_CRIT },
+        { Value: POLICY_YEAR },
+        { Value: ADVANCE_PROVIDER },
+        { Value: DECLARED_PROVIDER },
+        { Value: ADVANCE_AMOUNT },
+        { Value: DECLARED_AMOUNT },
+        { Value: VARIANCE },
+        { Value: REFUND_DUE },
+        { Value: REFUND_AMOUNT },
+        { Value: ADVANCE_PAYMENT_DATE },
+        { Value: DAYS_SINCE_PAYMENT },
+        { Value: STAGE,          Criticality: STAGE_CRIT },
+        { Value: MIGRATED_CHECK, Criticality: MIGRATED_CRIT }
+    ],
+    UI.SelectionPresentationVariant #adv: {
+        Text               : 'Medical Advance',
+        SelectionVariant   : { $Type: 'UI.SelectionVariantType', SelectOptions: [] },
+        PresentationVariant: {
+            Visualizations: ['@UI.LineItem'],
+            SortOrder     : [
+                { Property: REQUEST_ID },
+                { Property: LINE_SEQ },
+                { Property: DEPENDENT_NAME }
+            ]
+        }
+    }
+) {
+    EEID                 @title: 'Employee ID';
+    EMP_NAME             @title: 'Employee Name';
+    ENTITLEMENT_YEAR     @title: 'Year';
+    REQUEST_ID           @title: 'Advance ID';
+    CLAIM_ID             @title: 'Declaration Claim ID';
+    LINE_TYPE            @title: 'Line';
+    DEPENDENT_NAME       @title: 'Dependent';
+    POLICY_YEAR          @title: 'Policy Year';
+    ADVANCE_PROVIDER     @title: 'Advance Provider';
+    DECLARED_PROVIDER    @title: 'Declared Provider';
+    ADVANCE_AMOUNT       @title: 'Advance (RM)';
+    DECLARED_AMOUNT      @title: 'Declared (RM)';
+    VARIANCE             @title: 'Variance (RM)';
+    REFUND_DUE           @title: 'Refund Due (RM)';
+    REFUND_AMOUNT        @title: 'Refund Amount (RM)';
+    DEP_CHECK            @title: 'Dependent Check';
+    ADVANCE_PAYMENT_DATE @title: 'Payment Date';
+    DAYS_SINCE_PAYMENT   @title: 'Days Since Payment';
+    STAGE                @title: 'Stage';
+    REQUEST_STATUS       @title: 'Advance Status';
+    CLAIM_STATUS         @title: 'Declaration Status';
+    MIGRATED_CHECK       @title: 'Migrated Data';
+    ROW_KEY              @UI.Hidden;
+    LINE_SEQ             @UI.Hidden;
+    STAGE_CRIT           @UI.Hidden;
+    MIGRATED_CRIT        @UI.Hidden;
+    DEP_CRIT             @UI.Hidden;
+};
+
+annotate eclaim_srv.ZMED_PAYCLAIM_TRACK with @(
+    UI.HeaderInfo: { TypeName: 'Medical Claim', TypeNamePlural: 'Pay & Claim' },
+    UI.SelectionFields: [ EEID, ENTITLEMENT_YEAR ],
+    UI.LineItem: [
+        { Value: EEID },
+        { Value: EMP_NAME },
+        { Value: CLAIM_ID },
+        { Value: DEPENDENT_NAME },
+        { Value: POLICY_YEAR },
+        { Value: PROVIDER_NAME },
+        { Value: AMOUNT_CLAIMED },
+        { Value: AMOUNT_APPROVED },
+        { Value: STATUS,         Criticality: STATUS_CRIT },
+        { Value: SUBMITTED_DATE },
+        { Value: PAYMENT_DATE },
+        { Value: MIGRATED_CHECK, Criticality: MIGRATED_CRIT }
+    ],
+    UI.SelectionPresentationVariant #pc: {
+        Text               : 'Pay & Claim',
+        SelectionVariant   : { $Type: 'UI.SelectionVariantType', SelectOptions: [] },
+        PresentationVariant: {
+            Visualizations: ['@UI.LineItem'],
+            SortOrder     : [
+                { Property: SUBMITTED_DATE, Descending: true },
+                { Property: CLAIM_ID },
+                { Property: DEPENDENT_NAME }
+            ]
+        }
+    }
+) {
+    EEID             @title: 'Employee ID';
+    EMP_NAME         @title: 'Employee Name';
+    ENTITLEMENT_YEAR @title: 'Year';
+    CLAIM_ID         @title: 'Claim ID';
+    DEPENDENT_NAME   @title: 'Dependent';
+    POLICY_YEAR      @title: 'Policy Year';
+    PROVIDER_NAME    @title: 'Insurance Provider';
+    AMOUNT_CLAIMED   @title: 'Claimed (RM)';
+    AMOUNT_APPROVED  @title: 'Approved (RM)';
+    STATUS           @Common.Label: 'Status';
+    SUBMITTED_DATE   @title: 'Submitted Date';
+    PAYMENT_DATE     @title: 'Payment Date';
+    MIGRATED_CHECK   @title: 'Migrated Data';
+    ROW_KEY          @UI.Hidden;
+    STATUS_CRIT      @UI.Hidden;
+    MIGRATED_CRIT    @UI.Hidden;
+};

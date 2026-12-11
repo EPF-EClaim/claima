@@ -96,12 +96,13 @@
                     <tnt:NavigationListGroup 
                         text="{i18n>nav_analytics}" 
                         expanded="false" 
-                        visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} }"
+                        visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} || ${roleModel>/isPMDMedicalTeam} }"
                     >
                         <tnt:NavigationListItem
                             icon="sap-icon://doc-attachment"
                             text="{i18n>nav_claimreport}"
                             enabled="true"
+                            visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} }"
                         >
                         <tnt:items>
                                 <tnt:NavigationListItem
@@ -119,6 +120,7 @@
                             icon="sap-icon://manager-insight"
                             text="{i18n>nav_pareport}"
                             enabled="true"
+                            visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} }"
                         >
                         <tnt:items>
                                 <tnt:NavigationListItem
@@ -136,7 +138,7 @@
                             icon="sap-icon://payment-approval"
                             text="{i18n>nav_paymentreconreport}"
                             enabled="true"
-                            visible="{roleModel>/isAdminSystem}"
+                            visible="{roleModel>/JKEW_role}"
                         >
                         <tnt:items>
                                 <tnt:NavigationListItem
@@ -163,6 +165,15 @@
                             text="{i18n>nav_budgetreport}"
                             enabled="true"
                             key="cc_budgetreport"
+                            visible="{= ${roleModel>/JKEW_role} || ${roleModel>/GA_role} }"
+                        >
+                        </tnt:NavigationListItem>
+                        <tnt:NavigationListItem
+                            icon="sap-icon://money-bills"
+                            text="{i18n>nav_medicalreport}"
+                            enabled="true"
+                            key="medical_report"
+                            visible="{roleModel>/isPMDMedicalTeam}"
                         >
                         </tnt:NavigationListItem>
                     </tnt:NavigationListGroup>    

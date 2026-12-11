@@ -1,18 +1,20 @@
 sap.ui.define([
 	"sap/m/MessageBox",
 	"sap/ui/core/Fragment",
-	"sap/ui/core/ValueState",
+	"sap/ui/core/library",
 	"sap/ui/core/format/NumberFormat",
 	"claima/utils/Constants",
 	"claima/utils/Utility"
 ], function (MessageBox,
 	Fragment,
-	ValueState,
+	coreLibrary,
 	NumberFormat,
 	Constants,
 	Utility) {
 	"use strict";
 
+	const ValueState = coreLibrary.ValueState;
+	
 	return {
 
 		/* =========================================================

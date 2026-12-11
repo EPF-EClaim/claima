@@ -741,6 +741,16 @@
                     "pattern": "ZJOB_CODE_MAPPING",
                     "name": "ZJOB_CODE_MAPPING",
                     "target": "ZJOB_CODE_MAPPING"
+                },
+                {
+                    "pattern": "ZMED_EMP_SUMMARY",
+                    "name": "ZMED_EMP_SUMMARY",
+                    "target": "ZMED_EMP_SUMMARY"
+                },
+                {
+                    "pattern": "ZMED_EMP_DETAIL(EEID={EEID},ENTITLEMENT_YEAR={ENTITLEMENT_YEAR})",
+                    "name": "ZMED_EMP_DETAIL",
+                    "target": "ZMED_EMP_DETAIL"
                 }
             ],
             
@@ -5854,6 +5864,86 @@
                             "hideFilterBar": true,
                             "initialLoad": "Enabled",
                             "navigation": {},
+                            "content": {
+                                "header": {
+                                    "actions": {
+                                        "onBack": {
+                                            "press": "claima.ext.controller.ListReportHeader.onClickBack",
+                                            "visible": true,
+                                            "enabled": true,
+                                            "text": "Back"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "ZMED_EMP_SUMMARY": {
+                    "type": "Component",
+                    "id": "ZMED_EMP_SUMMARY",
+                    "name": "sap.fe.templates.ListReport",
+                    "options": {
+                        "model": "employee",
+                        "settings": {
+                            "contextPath": "/ZMED_EMP_SUMMARY",
+                            "initialLoad": "Enabled",
+                            "variantManagement": "None",
+                            "hideFilterBar": true,
+                            "controlConfiguration": {
+                                "@com.sap.vocabularies.UI.v1.LineItem": {
+                                    "tableSettings": {
+                                        "type": "GridTable",
+                                        "enableExport": true,
+                                        "selectionMode": "SingleSelectMaster"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "ZMED_EMP_DETAIL": {
+                    "type": "Component",
+                    "id": "ZMED_EMP_DETAIL",
+                    "name": "sap.fe.templates.ListReport",
+                    "options": {
+                        "model": "employee",
+                        "settings": {
+                            "contextPath": "/ZMED_ADV_TRACK",
+                            "initialLoad": "Auto",
+                            "variantManagement": "None",
+                            "hideFilterBar": true,
+                            "views": {
+                                "paths": [
+                                    {
+                                        "key": "adv",
+                                        "entitySet": "ZMED_ADV_TRACK",
+                                        "annotationPath": "com.sap.vocabularies.UI.v1.SelectionPresentationVariant#adv"
+                                    },
+                                    {
+                                        "key": "pc",
+                                        "entitySet": "ZMED_PAYCLAIM_TRACK",
+                                        "annotationPath": "com.sap.vocabularies.UI.v1.SelectionPresentationVariant#pc"
+                                    }
+                                ],
+                                "showCounts": false
+                            },
+                            "controlConfiguration": {
+                                "@com.sap.vocabularies.UI.v1.LineItem": {
+                                    "tableSettings": {
+                                        "type": "GridTable",
+                                        "enableExport": true,
+                                        "selectionMode": "SingleSelectMaster"
+                                    }
+                                },
+                                "/ZMED_PAYCLAIM_TRACK/@com.sap.vocabularies.UI.v1.LineItem": {
+                                    "tableSettings": {
+                                        "type": "GridTable",
+                                        "enableExport": true,
+                                        "selectionMode": "SingleSelectMaster"
+                                    }
+                                }
+                            },
                             "content": {
                                 "header": {
                                     "actions": {

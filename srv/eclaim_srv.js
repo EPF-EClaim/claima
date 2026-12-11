@@ -95,7 +95,8 @@ module.exports = (srv) => {
                 isDTDAdmin: req.user.is(Constant.Admin.DTD_Admin),
                 isAdminSystem: req.user.is(Constant.Admin.Admin_System),
                 isAdminCC: req.user.is(Constant.Admin.Admin_CC),
-                isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin)
+                isCCCAdmin: req.user.is(Constant.Admin.CCC_Admin),
+                isPMDMedicalTeam: req.user.is(Constant.Admin.PMD_Medical_Team)
             };
 
             let sDeptDesc = "UNKNOWN";

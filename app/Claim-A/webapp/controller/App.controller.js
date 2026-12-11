@@ -122,7 +122,8 @@ sap.ui.define([
 				bAdminCC = this._oRoleModel.getProperty("/isAdminCC"),
 				bAdminCCC = this._oRoleModel.getProperty("/isCCCAdmin"),
 				bClaimant = this._oRoleModel.getProperty("/isClaimant"),
-				bApprover = this._oRoleModel.getProperty("/isApprover");
+				bApprover = this._oRoleModel.getProperty("/isApprover"),
+				bPMDMedical = this._oRoleModel.getProperty("/isPMDMedicalTeam");
 
 			const sEmpMaster = this._oConstant.Configuration.ZEMP_MASTER,
 				sEmpMasterDTD = this._oConstant.Configuration.ZEMP_MASTER_DTD,
@@ -213,6 +214,15 @@ sap.ui.define([
 					if (bAdminSystem || bAdminCC) {
 						HashChanger.getInstance().replaceHash("");
 						this._oRouter.navTo("ZEMP_CC_BUDGET_REPORT");
+					} else {
+						var message = Utility.getText("msg_unauthorized_role");
+						MessageBox.error(message);
+					}
+					break;
+				case "medical_report":
+					if (bPMDMedical) {
+						HashChanger.getInstance().replaceHash("");
+						this._oRouter.navTo("ZMED_EMP_SUMMARY");
 					} else {
 						var message = Utility.getText("msg_unauthorized_role");
 						MessageBox.error(message);
