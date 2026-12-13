@@ -990,8 +990,6 @@ sap.ui.define([
 				number_of_travellers: it.TOTAL_TRAVELLER,
 				internal_order: it.INTERNAL_ORDER,
 				course_duration: it.COURSE_DURATION,
-				insurance_medical_provider_id: it.INSURANCE_MEDICAL_PROVIDER_ID,
-				insurance_medical_provider_name: it.INSURANCE_MEDICAL_PROVIDER_NAME,
 				policy_start_date: it.POLICY_START_DATE,
 				policy_end_date: it.POLICY_END_DATE,
 				dependent_national_id: it.DEPENDENT_NATIONAL_ID,

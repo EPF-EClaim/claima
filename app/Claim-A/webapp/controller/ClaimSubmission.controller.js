@@ -1032,8 +1032,6 @@ sap.ui.define([
 					"policy_start_date": null,
 					"policy_end_date": null,
 					"dependent_national_id": null,
-					"insurance_medical_provider_id": null,
-					"insurance_medical_provider_name": null,
 					"previous_policy_number": null,
 					"current_policy_number": null,
 					"next_policy_number": null,
@@ -1771,9 +1769,7 @@ sap.ui.define([
 				{ label: Utility.getText("label_claimdetails_input_attachment_file_3"), property: "attachment_file_3", field: "fileuploader_claimdetails_input_attachment_file_3", width: 30 },
 				{ label: Utility.getText("label_claimdetails_input_attachment_file_4"), property: "attachment_file_4", field: "fileuploader_claimdetails_input_attachment_file_4", width: 30 },
 				{ label: Utility.getText("label_claimdetails_input_insurance_policy_start_date"), property: "policy_start_date", field: "datepicker_claimdetails_input_insurance_policy_start_date", type: "date", width: 18 },
-				{ label: Utility.getText("label_claimdetails_input_insurance_policy_end_date"), property: "policy_end_date", field: "datepicker_claimdetails_input_insurance_policy_end_date", type: "date", width: 18 },
-				{ label: Utility.getText("label_claimdetails_input_insurance_medical_provider_id"), property: "insurance_medical_provider_id", field: "select_claimdetails_input_insurance_medical_provider_id", type: "descr", width: 30 },
-				{ label: Utility.getText("label_claimdetails_input_insurance_medical_provider_name"), property: "insurance_medical_provider_name", field: "input_claimdetails_input_insurance_medical_provider_name", width: 30 }
+				{ label: Utility.getText("label_claimdetails_input_insurance_policy_end_date"), property: "policy_end_date", field: "datepicker_claimdetails_input_insurance_policy_end_date", type: "date", width: 18 }
 
 			];
 
@@ -2309,8 +2305,6 @@ sap.ui.define([
 				from_location: { is_visible: false },
 				marriage_category: { is_visible: false },
 				charged_to_ccc: { is_editable: true },
-				insurance_medical_provider_id: { is_visible: false },
-				insurance_medical_provider_name: { is_visible: false },
 				policy_start_date: { is_visible: false },
 				policy_end_date: { is_visible: false },
 				previous_policy_number: { is_visible: false },
@@ -2594,8 +2588,6 @@ sap.ui.define([
 			this._setClaimDetailSelectionField("select_claimdetails_input_claim_category", "ZCLAIM_CATEGORY");
 			//// Category/Purpose (Mobile)
 			this._setClaimDetailSelectionField("select_claimdetails_input_mobile_category_purpose_id", "ZMOBILE_CATEGORY_PURPOSE");
-			//// Nama Pembekal Insuran
-			this._setClaimDetailSelectionField("select_claimdetails_input_insurance_medical_provider_id", "ZINSURANCE_MEDICAL_PROVIDER");
 
 			var oFilter = this._getDependentFilters();
 
@@ -3273,8 +3265,6 @@ sap.ui.define([
 					POLICY_START_DATE: DateUtility.getHanaDate(oInputModel.getProperty("/claim_item/policy_start_date")),
 					POLICY_END_DATE: DateUtility.getHanaDate(oInputModel.getProperty("/claim_item/policy_end_date")),
 					DEPENDENT_NATIONAL_ID: oInputModel.getProperty("/claim_item/dependent_national_id"),
-					INSURANCE_MEDICAL_PROVIDER_ID: oInputModel.getProperty("/claim_item/insurance_medical_provider_id"),
-					INSURANCE_MEDICAL_PROVIDER_NAME: oInputModel.getProperty("/claim_item/insurance_medical_provider_name"),
 					ATTACHMENT_FILE_3: oInputModel.getProperty("/claim_item/attachment_file_3"),
 					ATTACHMENT_FILE_4: oInputModel.getProperty("/claim_item/attachment_file_4"),
 					POLICY_YEAR: oInputModel.getProperty("/claim_item/policy_year")
@@ -5131,7 +5121,6 @@ sap.ui.define([
 				"input_claimdetails_input_exclude_tips",
 				"input_claimdetails_input_daily_allowance",
 				"input_claimdetails_input_number_of_travellers",
-				"select_claimdetails_input_insurance_medical_provider_id",
 				"datepicker_claimdetails_input_insurance_policy_start_date",
 				"datepicker_claimdetails_input_insurance_policy_end_date",
 				"fileuploader_claimdetails_input_attachment_file_3",
@@ -5926,6 +5915,22 @@ sap.ui.define([
 				currentUserId: this.getOwnerComponent().getModel("session").getProperty("/userId"),
 				approvalList:  this._oApprovalLog.getProperty("/approval"),
 			}));
+		},
+
+		/**
+		 * Clears Insurance Provider Name when the selected provider is not "Others",
+		 * so an old typed name is not saved with a different provider.
+		 * @public
+		 */
+		onSelect_ClaimDetails_InsuranceProvider: function () {
+			var oInputModel = this.getView().getModel("claimitem_input");
+			if (!oInputModel) return;
+
+			var sProviderId = oInputModel.getProperty("/claim_item/insurance_provider_id");
+
+			if (sProviderId !== this._oConstant.InsuranceProvider.OTHERS) {
+				oInputModel.setProperty("/claim_item/insurance_provider_name", null);
+			}
 		}
 	});
 });
