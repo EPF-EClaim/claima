@@ -1069,6 +1069,7 @@ service ECLAIM_VIEW_SRV @(requires: 'authenticated-user') {
                 ZREQUEST_ITEM.COST_CENTER,
                 ZREQUEST_ITEM.GL_ACCOUNT,
                 TRIP_START_DATE,
+                TRIP_END_DATE,
                 STATUS,
                 //Previously, the view returned records across all statuses, including those already sent to SF.
                 // With the addition of these fields, the view now filters only approved records that have not yet been sent to SF.
